@@ -1,0 +1,587 @@
+import { companyConfig } from "./company";
+
+export const DEFAULT_SITE_DATA = {
+  settings: {
+    site_logo: "/images/logo-visa.png",
+    site_brand_name: "PT VISA INDO",
+    site_brand_sub: "",
+    footer_description:
+      "Perusahaan di bidang penjualan dan perdagangan batu bara dengan fokus pada komunikasi profesional dan kemitraan bisnis.",
+    footer_menu_title: "Menu",
+    footer_contact_title: "Kontak & Jaringan",
+    footer_address: companyConfig.head_office.address,
+    footer_email: companyConfig.head_office.email,
+    footer_copyright: "Hak cipta dilindungi.",
+
+    // ===== HOME =====
+    home_hero_slide1: "/images/tongkang-1.jpg",
+    home_hero_slide2: "/images/tongkang-2.jpg",
+    home_hero_slide3: "/images/tongkang-3.jpg",
+    home_hero_eyebrow: "Coal Trading & Business Partnership",
+    home_hero_title: "Mitra Perdagangan Batu Bara yang",
+    home_hero_highlight: "Profesional.",
+    home_hero_desc:
+      "PT Visa Indo hadir untuk mendukung kebutuhan perdagangan batu bara melalui komunikasi yang transparan, koordinasi yang baik, dan kemitraan bisnis yang berkelanjutan.",
+    home_hero_btn1_text: "Jelajahi Layanan",
+    home_hero_btn2_text: "Hubungi Kami",
+    home_hero_note: "Komunikasi profesional · Kemitraan jangka panjang",
+
+    home_about_eyebrow: "Tentang Perusahaan",
+    home_about_title: "Mendukung Kebutuhan Perdagangan Batu Bara",
+    home_about_p1:
+      "PT Visa Indo berfokus pada kegiatan penjualan dan perdagangan batu bara. Kami mengutamakan pemahaman kebutuhan mitra, koordinasi transaksi, dan hubungan bisnis yang profesional.",
+    home_about_p2:
+      "Kami percaya bahwa kerja sama yang baik dibangun melalui komunikasi yang jelas, komitmen, dan proses bisnis yang memperhatikan ketentuan yang berlaku.",
+    home_about_btn_text: "Selengkapnya Tentang Kami",
+    home_about_card1_icon: "bi-graph-up-arrow",
+    home_about_card1_title: "Fokus pada Kebutuhan Mitra",
+    home_about_card1_desc:
+      "Memahami kebutuhan bisnis dan spesifikasi komoditas sebelum menjajaki kerja sama.",
+    home_about_card2_icon: "bi-people",
+    home_about_card2_title: "Kemitraan Jangka Panjang",
+    home_about_card2_desc:
+      "Membangun hubungan profesional dengan komunikasi dan koordinasi yang berkesinambungan.",
+
+    home_services_video: "/videos/coal-barge-bg-1.mp4",
+    home_services_eyebrow: "Bidang Usaha",
+    home_services_title: "Layanan Utama Kami",
+    home_services_desc:
+      "Dukungan perdagangan batu bara yang berorientasi pada kebutuhan pelanggan dan koordinasi bisnis.",
+    home_services_btn_text: "Lihat Semua Layanan",
+
+    home_cta_eyebrow: "Kerja Sama Bisnis",
+    home_cta_title: "Mari Diskusikan Kebutuhan Batu Bara Anda",
+    home_cta_desc: "Hubungi PT Visa Indo untuk memulai pembicaraan bisnis.",
+    home_cta_btn_text: "Hubungi Kami",
+
+    // ===== ABOUT =====
+    about_header_eyebrow: "Tentang Kami",
+    about_header_title: "Mitra Terpercaya Perdagangan Batu Bara",
+    about_header_description:
+      "PT Visa Indo berkomitmen menghadirkan pasokan batu bara berkualitas dengan keandalan rantai pasok dan standar layanan profesional untuk memenuhi kebutuhan energi industri.",
+    about_profile_eyebrow: "Profil Perusahaan",
+    about_profile_title: "Solusi Energi yang Konsisten & Berintegritas",
+    about_profile_p1:
+      "bergerak di bidang perdagangan dan distribusi batu bara untuk berbagai sektor industri dalam maupun luar negeri.",
+    about_profile_p2:
+      "Didukung oleh jaringan operasional di berbagai wilayah penghasil dan jalur distribusi utama, kami memastikan setiap pengiriman berjalan tepat waktu sesuai spesifikasi yang disepakati.",
+
+    about_feature1_icon: "bi-shield-check",
+    about_feature1_title: "Integritas & Transparansi",
+    about_feature1_desc:
+      "Komunikasi terbuka dan kepatuhan penuh pada setiap tahap transaksi.",
+    about_feature2_icon: "bi-award",
+    about_feature2_title: "Kualitas Terjaga",
+    about_feature2_desc:
+      "Spesifikasi komoditas yang terukur sesuai kebutuhan mitra.",
+    about_feature3_icon: "bi-globe-asia-australia",
+    about_feature3_title: "Jaringan Regional",
+    about_feature3_desc:
+      "Kehadiran kantor pusat dan cabang di titik strategis Asia.",
+    about_feature4_icon: "bi-clock-history",
+    about_feature4_title: "Koordinasi Tepat Waktu",
+    about_feature4_desc:
+      "Pemantauan pengiriman tongkang dan kapal secara berkala.",
+
+    about_vision_icon: "bi-eye",
+    about_vision_title: "Visi Kami",
+    about_vision_desc:
+      "Menjadi perusahaan perdagangan batu bara yang terpercaya, profesional, dan berdaya saing tinggi di tingkat nasional maupun regional melalui kemitraan bisnis yang berkelanjutan.",
+    about_mission_icon: "bi-bullseye",
+    about_mission_title: "Misi Kami",
+    about_mission_items:
+      "Menyediakan pasokan batu bara dengan spesifikasi yang akurat dan konsisten.\nMembangun jaringan distribusi yang luas dan responsif di wilayah operasional strategis.\nMenjalin kemitraan jangka panjang yang saling menguntungkan bersama pelanggan dan mitra usaha.",
+
+    about_office_eyebrow: "Jangkauan Operasional",
+    about_office_title: "Kantor Pusat & Cabang",
+    about_head_office_badge: "Kantor Pusat",
+    about_branch_badge: "Kantor Cabang",
+    about_office_btn_text: "Lihat Alamat Lengkap & Peta",
+
+    // ===== SERVICES =====
+    services_hero_video: "/videos/coal-barge-bg-2.mp4",
+    services_hero_eyebrow: "Layanan Perusahaan",
+    services_hero_title: "Solusi Perdagangan Batu Bara",
+    services_hero_description:
+      "PT Visa Indo mendukung kebutuhan perdagangan batu bara melalui koordinasi bisnis, komunikasi profesional, dan kerja sama yang disesuaikan dengan kebutuhan mitra.",
+    services_intro_eyebrow: "Apa yang Kami Kerjakan?",
+    services_intro_title: "Mendukung Kebutuhan Bisnis Anda",
+    services_intro_p1:
+      "PT Visa Indo berperan dalam menjembatani kebutuhan pasokan batu bara antara produsen dan pengguna akhir industri dengan standar komunikasi yang transparan dan terukur.",
+    services_intro_p2:
+      "Setiap kerja sama dirancang berdasarkan spesifikasi kalori, volume pengiriman, serta jadwal logistik yang disepakati bersama.",
+    services_intro_btn_text: "Konsultasikan Kebutuhan",
+    services_panel_icon: "bi-building-check",
+    services_panel_title: "Mitra Bisnis Anda",
+    services_panel_description:
+      "Fokus pada ketepatan spesifikasi, kelancaran koordinasi pengiriman, dan hubungan kerja sama jangka panjang.",
+
+    services_list_eyebrow: "Lingkup Layanan",
+    services_list_title: "Layanan Utama Kami",
+    services_list_description:
+      "Rangkaian layanan perdagangan dan koordinasi pasokan batu bara untuk mendukung operasional bisnis Anda.",
+
+    services_process_eyebrow: "Proses Kerja Sama",
+    services_process_title: "Bagaimana Kami Bekerja?",
+    services_process_description:
+      "Alur kerja terstruktur untuk memastikan setiap transaksi berjalan lancar dan sesuai kesepakatan.",
+    services_step1_icon: "bi-chat-dots",
+    services_step1_title: "1. Konsultasi Kebutuhan",
+    services_step1_desc:
+      "Diskusi spesifikasi kalori, volume, dan jadwal pasokan yang dibutuhkan mitra.",
+    services_step2_icon: "bi-file-earmark-check",
+    services_step2_title: "2. Penawaran & Kesepakatan",
+    services_step2_desc:
+      "Penyusunan skema kerja sama yang transparan dan saling menguntungkan.",
+    services_step3_icon: "bi-truck",
+    services_step3_title: "3. Koordinasi Pengiriman",
+    services_step3_desc:
+      "Pengaturan jadwal pemuatan tongkang/kapal dan pemantauan kualitas.",
+    services_step4_icon: "bi-patch-check",
+    services_step4_title: "4. Evaluasi & Kemitraan",
+    services_step4_desc:
+      "Dukungan berkelanjutan untuk kebutuhan pasokan jangka panjang.",
+
+    services_cta_eyebrow: "Hubungi Kami",
+    services_cta_title: "Punya Kebutuhan Perdagangan Batu Bara?",
+    services_cta_description:
+      "Tim kami siap berdiskusi mengenai spesifikasi dan rencana pasokan perusahaan Anda.",
+    services_cta_btn_text: "Hubungi PT Visa Indo",
+
+    // ===== PRODUCTS =====
+    product_banner_image: "/images/tongkang-1.jpg",
+    product_banner_type: "image",
+    product_banner_title: "Produk Kami",
+    product_banner_description:
+      "PT Visa Indo membantu kebutuhan pasokan bahan baku industri dengan komunikasi yang jelas dan koordinasi pengiriman yang baik.",
+    product_cta_title: "Butuh Produk dengan Spesifikasi Tertentu?",
+    product_cta_description:
+      "Sampaikan kebutuhan Anda, tim kami akan menghubungi Anda.",
+    product_cta_btn_text: "Hubungi Kami",
+
+    // ===== PORTFOLIO =====
+    portfolio_eyebrow: "Portofolio",
+    portfolio_title: "Rekam Jejak Kegiatan Kami",
+    portfolio_description:
+      "Sebagian kegiatan dan kerja sama yang menggambarkan komitmen PT Visa Indo dalam perdagangan batu bara.",
+    portfolio_stat1_target: "10",
+    portfolio_stat1_suffix: "+",
+    portfolio_stat1_label: "Mitra Bisnis",
+    portfolio_stat2_target: "5",
+    portfolio_stat2_suffix: "+",
+    portfolio_stat2_label: "Tahun Pengalaman",
+    portfolio_stat3_target: "20",
+    portfolio_stat3_suffix: "+",
+    portfolio_stat3_label: "Transaksi Selesai",
+    portfolio_stat4_target: "100",
+    portfolio_stat4_suffix: "%",
+    portfolio_stat4_label: "Komitmen Komunikasi",
+    portfolio_cta_btn_text: "Diskusikan Kerja Sama",
+
+    // ===== CONTACT =====
+    contact_hero_media: "/images/bg-visa-batubara.png",
+    contact_hero_eyebrow: "Hubungi Kami",
+    contact_hero_title: "Mari Diskusikan Kebutuhan Anda",
+    contact_hero_desc:
+      "Sampaikan kebutuhan batu bara atau rencana kerja sama Anda. Tim kami akan menghubungi Anda secepatnya.",
+    contact_gallery_eyebrow: "Lingkungan Kerja",
+    contact_gallery_title: "Fasilitas Kantor Pusat",
+    contact_office1_image: "/images/office/kantor-pintu.jpg",
+    contact_office1_title: "Area Penerimaan Tamu",
+    contact_office1_desc:
+      "Lingkungan kerja profesional untuk menyambut mitra bisnis dan klien.",
+    contact_office2_image: "/images/office/kantor-ruang-kerja.jpg",
+    contact_office2_title: "Ruang Operasional & Koordinasi",
+    contact_office2_desc:
+      "Pusat koordinasi perdagangan dan pemantauan distribusi harian.",
+    contact_office3_image: "/images/office/kantor-meeting.jpg",
+    contact_office3_title: "Ruang Pertemuan Bisnis",
+    contact_office3_desc:
+      "Fasilitas diskusi strategis untuk perencanaan kemitraan jangka panjang.",
+    contact_head_city: companyConfig.head_office.city,
+    contact_address: companyConfig.head_office.address,
+    contact_email: companyConfig.head_office.email,
+    contact_map_embed:
+      "https://www.google.com/maps?q=" +
+      encodeURIComponent(companyConfig.head_office.address) +
+      "&output=embed",
+    contact_map_link:
+      "https://www.google.com/maps/search/?api=1&query=" +
+      encodeURIComponent(companyConfig.head_office.address),
+    contact_branches_bg: "/images/world-map.png",
+    contact_branches_eyebrow: "Jaringan Kami",
+    contact_branches_title: "Kantor Cabang",
+  },
+
+  services: [
+    {
+      id: 1,
+      icon: "bi-minecart-loaded",
+      title: "Penjualan & Perdagangan Batu Bara",
+      description:
+        "Penyediaan dan perdagangan komoditas batu bara sesuai spesifikasi dan kebutuhan mitra bisnis domestik maupun internasional.",
+      is_active: true,
+    },
+    {
+      id: 2,
+      icon: "bi-diagram-3",
+      title: "Koordinasi Pasokan & Logistik",
+      description:
+        "Pengaturan alur komunikasi, jadwal pengiriman tongkang dan kapal, serta pemantauan kelancaran distribusi.",
+      is_active: true,
+    },
+    {
+      id: 3,
+      icon: "bi-handshake",
+      title: "Kemitraan & Konsultasi Bisnis",
+      description:
+        "Pendampingan penjajakan kerja sama jangka panjang maupun spot dengan mengutamakan transparansi dan kepatuhan.",
+      is_active: true,
+    },
+  ],
+
+  products: [
+    {
+      id: 1,
+      title: "Metallurgical Coal",
+      description:
+        "Batu bara metalurgi berkualitas tinggi untuk mendukung kebutuhan industri peleburan baja dan proses metalurgi.",
+      secondary_description:
+        "Tersedia dalam berbagai spesifikasi teknis sesuai standar kebutuhan pabrik peleburan.",
+      image: "/images/tongkang-1.jpg",
+      is_active: true,
+    },
+    {
+      id: 2,
+      title: "Metallurgical Coke",
+      description:
+        "Kokas metalurgi dengan kadar karbon tinggi dan stabilitas termal optimal untuk aplikasi industri berat.",
+      secondary_description:
+        "Mendukung efisiensi energi dan konsistensi kualitas produksi industri.",
+      image: "/images/tongkang-2.jpg",
+      is_active: true,
+    },
+    {
+      id: 3,
+      title: "Anthracite",
+      description:
+        "Batu bara antrasit dengan kandungan karbon tetap tinggi dan kadar pengotor rendah untuk kebutuhan industri khusus.",
+      secondary_description:
+        "Cocok untuk aplikasi metalurgi, filtrasi, maupun proses pembakaran khusus.",
+      image: "/images/tongkang-3.jpg",
+      is_active: true,
+    },
+    {
+      id: 4,
+      title: "Ferro Alloys",
+      description:
+        "Pasokan ferro alloys untuk mendukung peningkatan kualitas dan ketahanan material pada industri logam.",
+      secondary_description:
+        "Koordinasi pengiriman terpadu sesuai kebutuhan jadwal produksi mitra.",
+      image: "/images/tongkang-1.jpg",
+      is_active: true,
+    },
+  ],
+
+  portfolios: [
+    {
+      id: 1,
+      category: "Domestik",
+      year: "2025",
+      title: "Pasokan Batu Bara Industri Manufaktur",
+      description:
+        "Koordinasi pengadaan dan pengiriman rutin batu bara untuk kebutuhan operasional pabrik.",
+      image: "/images/tongkang-1.jpg",
+      is_active: true,
+    },
+    {
+      id: 2,
+      category: "Logistik & Tongkang",
+      year: "2025",
+      title: "Pengiriman Kargo Tongkang Kalimantan",
+      description:
+        "Manajemen jadwal pemuatan tongkang dan pemantauan kelancaran pengiriman hingga pelabuhan tujuan.",
+      image: "/images/tongkang-2.jpg",
+      is_active: true,
+    },
+    {
+      id: 3,
+      category: "Kemitraan Strategis",
+      year: "2026",
+      title: "Kontrak Pasokan Jangka Panjang",
+      description:
+        "Kerja sama pasokan berkelanjutan dengan standar kontrol kualitas dan komunikasi transparan.",
+      image: "/images/tongkang-3.jpg",
+      is_active: true,
+    },
+  ],
+
+  branches: [
+    {
+      id: 1,
+      city: "Singapore",
+      display_city: "Singapore",
+      name: "Kantor Pusat Singapore",
+      address: companyConfig.head_office.address,
+      phone: companyConfig.head_office.phone_link,
+      phone_display: companyConfig.head_office.phone_display,
+      whatsapp: companyConfig.head_office.whatsapp,
+      email: companyConfig.head_office.email,
+      map_query: companyConfig.head_office.map_query,
+      is_head_office: true,
+      is_active: true,
+    },
+    {
+      id: 2,
+      city: "India",
+      display_city: "India",
+      name: "Kantor Cabang India",
+      address: "Alamat lengkap cabang India.",
+      phone: "",
+      phone_display: "",
+      whatsapp: "",
+      email: "",
+      map_query: "",
+      is_head_office: false,
+      is_active: true,
+    },
+    {
+      id: 3,
+      city: "Indonesia",
+      display_city: "Indonesia",
+      name: "Kantor Cabang Indonesia",
+      address: "Wisma 46-Kota BNI, Jakarta Pusat.",
+      phone: "+62212515053",
+      phone_display: "(6221) 251 5053 54",
+      whatsapp: "",
+      email: "",
+      map_query: "",
+      is_head_office: false,
+      is_active: true,
+    },
+    {
+      id: 4,
+      city: "Shanghai",
+      display_city: "Shanghai",
+      name: "Kantor Cabang Shanghai",
+      address: "Alamat lengkap cabang Shanghai.",
+      phone: "",
+      phone_display: "",
+      whatsapp: "",
+      email: "",
+      map_query: "",
+      is_head_office: false,
+      is_active: true,
+    },
+    {
+      id: 5,
+      city: "Vietnam",
+      display_city: "Vietnam",
+      name: "Kantor Cabang Vietnam",
+      address: "Alamat lengkap cabang Vietnam.",
+      phone: "",
+      phone_display: "",
+      whatsapp: "",
+      email: "",
+      map_query: "",
+      is_head_office: false,
+      is_active: true,
+    },
+  ],
+
+  users: [
+    {
+      id: 1,
+      name: "Administrator PT Visa Indo",
+      email: "admin@ptvisaindo.com",
+      password: "admin123",
+      role: "Super Admin",
+      created_at: "2026-12-01",
+    },
+  ],
+
+  messages: [],
+};
+
+const STORAGE_KEY = "ptvisaindo_site_data_v1";
+const CURRENT_USER_KEY = "ptvisaindo_current_user_v1";
+
+export function loadSiteData() {
+  if (typeof window === "undefined") return DEFAULT_SITE_DATA;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_SITE_DATA;
+    const parsed = JSON.parse(raw);
+    return {
+      ...DEFAULT_SITE_DATA,
+      ...parsed,
+      settings: {
+        ...DEFAULT_SITE_DATA.settings,
+        ...(parsed.settings || {}),
+      },
+    };
+  } catch {
+    return DEFAULT_SITE_DATA;
+  }
+}
+
+export function saveSiteData(nextData) {
+  if (typeof window === "undefined") return false;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextData));
+    window.dispatchEvent(new Event("ptvisaindo:data-updated"));
+    return true;
+  } catch (err) {
+    if (err && err.name === "QuotaExceededError") {
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-error", {
+          detail:
+            "Penyimpanan browser penuh (kuota ~5 MB terlampaui). Gunakan ukuran gambar lebih kecil atau path file di folder public/.",
+        })
+      );
+      alert(
+        "Penyimpanan browser (localStorage) penuh. Kurangi ukuran gambar/video yang diunggah atau gunakan path aset di folder public/."
+      );
+    }
+    return false;
+  }
+}
+
+export function recordPageVisit(path, pageName) {
+  if (typeof window === "undefined") return;
+  if (!path || path.startsWith("/admin") || path.startsWith("/login")) return;
+
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const isMobile = /Mobi|Android|iPhone/i.test(navigator.userAgent);
+    const visitorKey = "ptvisaindo_visitor_id";
+    let visitorId = window.localStorage.getItem(visitorKey);
+    if (!visitorId) {
+      visitorId = "v_" + Math.random().toString(36).slice(2, 11);
+      window.localStorage.setItem(visitorKey, visitorId);
+    }
+
+    const raw = window.localStorage.getItem("ptvisaindo_analytics_v1");
+    const analytics = raw
+      ? JSON.parse(raw)
+      : { days: {}, pages: {}, desktop: 0, mobile: 0 };
+
+    if (!analytics.days[today]) {
+      analytics.days[today] = { views: 0, visitors: [] };
+    }
+    analytics.days[today].views += 1;
+    if (!analytics.days[today].visitors.includes(visitorId)) {
+      analytics.days[today].visitors.push(visitorId);
+    }
+
+    if (!analytics.pages[path]) {
+      analytics.pages[path] = { path, page_name: pageName, total: 0 };
+    }
+    analytics.pages[path].total += 1;
+
+    if (isMobile) analytics.mobile += 1;
+    else analytics.desktop += 1;
+
+    window.localStorage.setItem(
+      "ptvisaindo_analytics_v1",
+      JSON.stringify(analytics)
+    );
+  } catch {
+    // Abaikan error storage
+  }
+}
+
+export function loadAnalytics() {
+  if (typeof window === "undefined") {
+    return {
+      todayViews: 0,
+      todayVisitors: 0,
+      totalViews7d: 0,
+      chartLabels: [],
+      chartViews: [],
+      chartVisitors: [],
+      topPages: [],
+      desktop: 1,
+      mobile: 0,
+    };
+  }
+
+  try {
+    const raw = window.localStorage.getItem("ptvisaindo_analytics_v1");
+    const analytics = raw
+      ? JSON.parse(raw)
+      : { days: {}, pages: {}, desktop: 1, mobile: 0 };
+
+    const labels = [];
+    const views = [];
+    const visitors = [];
+    let totalViews7d = 0;
+
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const iso = d.toISOString().slice(0, 10);
+      const label = d.toLocaleDateString("id-ID", {
+        day: "2-digit",
+        month: "short",
+      });
+      const dayEntry = analytics.days[iso] || { views: 0, visitors: [] };
+      labels.push(label);
+      views.push(dayEntry.views || 0);
+      visitors.push((dayEntry.visitors || []).length);
+      totalViews7d += dayEntry.views || 0;
+    }
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayEntry = analytics.days[todayIso] || { views: 0, visitors: [] };
+
+    const topPages = Object.values(analytics.pages || {})
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5);
+
+    return {
+      todayViews: todayEntry.views || 0,
+      todayVisitors: (todayEntry.visitors || []).length,
+      totalViews7d,
+      chartLabels: labels,
+      chartViews: views,
+      chartVisitors: visitors,
+      topPages,
+      desktop: analytics.desktop || 1,
+      mobile: analytics.mobile || 0,
+    };
+  } catch {
+    return {
+      todayViews: 0,
+      todayVisitors: 0,
+      totalViews7d: 0,
+      chartLabels: [],
+      chartViews: [],
+      chartVisitors: [],
+      topPages: [],
+      desktop: 1,
+      mobile: 0,
+    };
+  }
+}
+
+export function setCurrentUser(user) {
+  if (typeof window === "undefined") return;
+  if (user) {
+    window.localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
+  } else {
+    window.localStorage.removeItem(CURRENT_USER_KEY);
+  }
+}
+
+export function getCurrentUser(siteData = null) {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(CURRENT_USER_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // Abaikan error storage
+  }
+  const source = siteData || loadSiteData();
+  return source.users?.[0] || null;
+}
