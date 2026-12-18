@@ -5,14 +5,11 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { loadSiteData, saveSiteData } from "@/data/siteStore";
 
-function syncNameWithType(rawName, officeType) {
-  const trimmed = (rawName || "").trim();
-  if (!trimmed) return "";
-  const cleaned = trimmed
+function cleanBranchName(rawName) {
+  return (rawName || "")
+    .trim()
     .replace(/^(\[?pusat\]?|head\s*office)\s*[:\-–—]?\s*/i, "")
     .trim();
-  if (!cleaned) return "";
-  return officeType === "head_office" ? `[PUSAT] ${cleaned}` : cleaned;
 }
 
 export default function AdminContactBranchEditPage() {
@@ -44,14 +41,12 @@ export default function AdminContactBranchEditPage() {
       return;
     }
 
-    const detectedHead =
-      /^(\[?pusat\]?|head\s*office)\b/i.test((branch.name || "").trim()) ||
-      `${branch.name || ""} ${branch.city || ""}`
-        .toLowerCase()
-        .includes("singapore");
+    const isHead =
+      branch.is_head_office === true ||
+      /^(\[?pusat\]?|head\s*office)\b/i.test((branch.name || "").trim());
 
-    setOfficeType(detectedHead ? "head_office" : "branch");
-    setName(branch.name || "");
+    setOfficeType(isHead ? "head_office" : "branch");
+    setName(cleanBranchName(branch.name || ""));
     setCity(branch.city || "");
     setAddress(branch.address || "");
     setEmail(branch.email || "");
@@ -62,47 +57,51 @@ export default function AdminContactBranchEditPage() {
     setIsActive(branch.is_active !== false);
   }, [branchId]);
 
-  function handleOfficeTypeChange(nextType) {
-    setOfficeType(nextType);
-    if (name.trim()) {
-      setName(syncNameWithType(name, nextType));
-    }
-  }
-
   function handleSubmit(e) {
     e.preventDefault();
-    const syncedName = syncNameWithType(name, officeType);
-    if (!syncedName || !city.trim() || !address.trim()) return;
+    const cleanedName = cleanBranchName(name);
+    const cleanedCity = city.trim();
+    const cleanedAddress = address.trim();
+
+    if (!cleanedName || !cleanedCity || !cleanedAddress) return;
+    if (/alamat lengkap/i.test(cleanedAddress)) {
+      alert("Mohon isi alamat lengkap yang valid (bukan teks placeholder).");
+      return;
+    }
 
     const current = loadSiteData();
     const updatedBranches = (current.branches || []).map((b) =>
       Number(b.id) === branchId
         ? {
             ...b,
-            name: syncedName,
-            city: city.trim(),
-            address: address.trim(),
+            name: cleanedName,
+            city: cleanedCity,
+            display_city: cleanedCity,
+            address: cleanedAddress,
             email: email.trim(),
             phone_display: phoneDisplay.trim(),
             phone: phone.trim(),
-            map_query: mapQuery.trim(),
+            map_query: mapQuery.trim() || cleanedAddress,
             sort_order: Number(sortOrder) || 0,
+            is_head_office: officeType === "head_office",
             is_active: isActive,
           }
         : b
     );
 
-    saveSiteData({
+    const ok = saveSiteData({
       ...current,
       branches: updatedBranches,
     });
 
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Kantor cabang berhasil diperbarui.",
-      })
-    );
-    router.push("/admin/contact");
+    if (ok) {
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "Kantor cabang berhasil diperbarui.",
+        })
+      );
+      router.push("/admin/contact");
+    }
   }
 
   if (!found) {
@@ -142,7 +141,7 @@ export default function AdminContactBranchEditPage() {
                   id="office_type"
                   className="form-select"
                   value={officeType}
-                  onChange={(e) => handleOfficeTypeChange(e.target.value)}
+                  onChange={(e) => setOfficeType(e.target.value)}
                   required
                 >
                   <option value="branch">Cabang</option>
@@ -155,7 +154,7 @@ export default function AdminContactBranchEditPage() {
 
               <div className="col-md-4">
                 <label htmlFor="branch_name" className="form-label">
-                  Nama Kantor Cabang <span className="text-danger">*</span>
+                  Nama Kantor <span className="text-danger">*</span>
                 </label>
                 <input
                   type="text"
@@ -244,6 +243,7 @@ export default function AdminContactBranchEditPage() {
                   className="form-control"
                   value={mapQuery}
                   onChange={(e) => setMapQuery(e.target.value)}
+                  placeholder="Kosongkan untuk otomatis memakai alamat"
                 />
               </div>
 

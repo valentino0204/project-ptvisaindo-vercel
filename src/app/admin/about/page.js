@@ -1,19 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { DEFAULT_SITE_DATA, loadSiteData, saveSiteData } from "@/data/siteStore";
 
 export default function AdminAboutIndexPage() {
-  const [data, setData] = useState(DEFAULT_SITE_DATA);
+  const initialData = loadSiteData();
+  const [data, setData] = useState(initialData);
   const [activeTab, setActiveTab] = useState("ab-header");
-  const [formSettings, setFormSettings] = useState({});
-
-  useEffect(() => {
-    const loaded = loadSiteData();
-    setData(loaded);
-    setFormSettings(loaded.settings || {});
-  }, []);
+  const [formSettings, setFormSettings] = useState(() => ({
+    ...DEFAULT_SITE_DATA.settings,
+    ...(initialData.settings || {}),
+  }));
 
   const val = (key, fallback = "") =>
     formSettings[key] !== undefined ? formSettings[key] : fallback;
@@ -24,20 +22,25 @@ export default function AdminAboutIndexPage() {
 
   function handleSubmit(e) {
     e.preventDefault();
+    const latest = loadSiteData();
     const updated = {
-      ...data,
+      ...latest,
       settings: {
-        ...data.settings,
+        ...DEFAULT_SITE_DATA.settings,
+        ...(latest.settings || {}),
         ...formSettings,
       },
     };
-    saveSiteData(updated);
-    setData(updated);
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Perubahan halaman Tentang Kami berhasil disimpan.",
-      })
-    );
+
+    const ok = saveSiteData(updated);
+    if (ok) {
+      setData(updated);
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "Perubahan halaman Tentang Kami berhasil disimpan.",
+        })
+      );
+    }
   }
 
   return (
@@ -54,7 +57,10 @@ export default function AdminAboutIndexPage() {
           <Link href="/admin/about/create" className="btn btn-success btn-sm">
             <i className="bi bi-plus-lg me-1" /> Tambah Bagian
           </Link>
-          <Link href="/admin/about/1/edit" className="btn btn-outline-primary btn-sm">
+          <Link
+            href="/admin/about/1/edit"
+            className="btn btn-outline-primary btn-sm"
+          >
             <i className="bi bi-pencil-square me-1" /> Edit Ringkas
           </Link>
           <Link
@@ -183,10 +189,7 @@ export default function AdminAboutIndexPage() {
                     />
                   </div>
                   <div className="col-md-6">
-                    <label className="form-label">
-                      Paragraf 1 (setelah &quot;Berpusat di [Kota], PT Visa Indo
-                      ...&quot;)
-                    </label>
+                    <label className="form-label">Paragraf 1</label>
                     <textarea
                       rows={3}
                       className="form-control"
@@ -382,7 +385,7 @@ export default function AdminAboutIndexPage() {
                   <input
                     type="text"
                     className="form-control"
-                    value={val("contact_head_city", "Singapore")}
+                    value={val("contact_head_city", "Jakarta Pusat")}
                     onChange={(e) => {
                       setField("contact_head_city", e.target.value);
                       setField("about_head_office_city", e.target.value);

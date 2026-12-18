@@ -2,17 +2,24 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { DEFAULT_SITE_DATA, loadSiteData, saveSiteData } from "@/data/siteStore";
+import {
+  DEFAULT_SITE_DATA,
+  loadSiteData,
+  saveSiteData,
+} from "@/data/siteStore";
 
 export default function AdminHomeIndexPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
   const [activeTab, setActiveTab] = useState("hm-hero");
-  const [formSettings, setFormSettings] = useState({});
+  const [formSettings, setFormSettings] = useState(DEFAULT_SITE_DATA.settings);
 
   useEffect(() => {
     const loaded = loadSiteData();
     setData(loaded);
-    setFormSettings(loaded.settings || {});
+    setFormSettings({
+      ...DEFAULT_SITE_DATA.settings,
+      ...(loaded.settings || {}),
+    });
   }, []);
 
   const val = (key, fallback = "") =>
@@ -22,17 +29,21 @@ export default function AdminHomeIndexPage() {
     setFormSettings((prev) => ({ ...prev, [key]: value }));
   };
 
-  function handleMediaUpload(e, key, maxBytes) {
+  function handleMediaUpload(e, key) {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    const isVideo = file.type.startsWith("video/");
+    const maxBytes = isVideo ? 3 * 1024 * 1024 : 2 * 1024 * 1024;
     if (file.size > maxBytes) {
       alert(
-        `Ukuran file terlalu besar (${Math.round(
-          maxBytes / (1024 * 1024)
-        )} MB maks untuk penyimpanan browser).`
+        isVideo
+          ? "Ukuran video maksimal 3 MB untuk penyimpanan browser. Untuk video HD, letakkan file di /public/videos/."
+          : "Ukuran gambar maksimal 2 MB."
       );
       return;
     }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
@@ -44,15 +55,32 @@ export default function AdminHomeIndexPage() {
 
   function handleSubmit(e) {
     e.preventDefault();
-    const updated = {
-      ...data,
-      settings: {
-        ...data.settings,
-        ...formSettings,
-      },
+    const latest = loadSiteData();
+    const heroDesc = (formSettings.home_hero_desc || "").trim();
+
+    const updatedSettings = {
+      ...DEFAULT_SITE_DATA.settings,
+      ...(latest.settings || {}),
+      ...formSettings,
+      home_hero_desc: heroDesc,
+      home_hero_subtitle: heroDesc || formSettings.home_hero_subtitle || "",
     };
-    saveSiteData(updated);
+
+    const updated = {
+      ...latest,
+      settings: updatedSettings,
+    };
+
+    const ok = saveSiteData(updated);
+    if (!ok) {
+      alert(
+        "Gagal menyimpan perubahan. Kemungkinan ukuran gambar/video melebihi batas localStorage browser."
+      );
+      return;
+    }
+
     setData(updated);
+    setFormSettings(updatedSettings);
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {
         detail: "Pengaturan halaman Beranda berhasil disimpan.",
@@ -60,16 +88,9 @@ export default function AdminHomeIndexPage() {
     );
   }
 
-  const slides = [
-    1,
-    2,
-    3,
-  ].map((num) => ({
+  const slides = [1, 2, 3].map((num) => ({
     num,
-    path: val(
-      `home_hero_slide${num}`,
-      `/images/tongkang-${num}.jpg`
-    ),
+    path: val(`home_hero_slide${num}`, `/images/tongkang-${num}.jpg`),
   }));
 
   const srvVideo = val("home_services_video", "/videos/coal-barge-bg-1.mp4");
@@ -88,7 +109,10 @@ export default function AdminHomeIndexPage() {
           <Link href="/admin/home/create" className="btn btn-success btn-sm">
             <i className="bi bi-plus-lg me-1" /> Tambah Konten
           </Link>
-          <Link href="/admin/home/1/edit" className="btn btn-outline-primary btn-sm">
+          <Link
+            href="/admin/home/1/edit"
+            className="btn btn-outline-primary btn-sm"
+          >
             <i className="bi bi-pencil-square me-1" /> Edit Ringkas
           </Link>
           <Link
@@ -157,13 +181,16 @@ export default function AdminHomeIndexPage() {
                   3 Slide Background Hero (Klik Manual)
                 </h6>
                 <p className="text-muted small mb-3">
-                  Setiap slide bebas diisi <strong>gambar (JPG/PNG/WebP)</strong>{" "}
-                  maupun <strong>video (MP4/WebM/MOV)</strong> atau path media.
+                  Setiap slide bebas diisi{" "}
+                  <strong>gambar (JPG/PNG/WebP maks. 2 MB)</strong> maupun{" "}
+                  <strong>video (MP4/WebM/MOV maks. 3 MB)</strong>.
                 </p>
 
                 <div className="row g-3 mb-4">
                   {slides.map(({ num, path }) => {
-                    const isVideo = /\.(mp4|webm|mov)$/i.test(path);
+                    const isVideo =
+                      /\.(mp4|webm|mov)$/i.test(path) ||
+                      path.startsWith("data:video/");
                     return (
                       <div key={num} className="col-md-4">
                         <div className="border rounded p-2 bg-light h-100">
@@ -207,11 +234,7 @@ export default function AdminHomeIndexPage() {
                             accept="image/*,video/mp4,video/webm,video/quicktime"
                             className="form-control form-control-sm"
                             onChange={(e) =>
-                              handleMediaUpload(
-                                e,
-                                `home_hero_slide${num}`,
-                                5 * 1024 * 1024
-                              )
+                              handleMediaUpload(e, `home_hero_slide${num}`)
                             }
                           />
                         </div>
@@ -442,7 +465,7 @@ export default function AdminHomeIndexPage() {
                   <div className="col-md-8">
                     <label htmlFor="services_video" className="form-label">
                       Ganti Video Background Bagian &quot;Layanan Utama
-                      Kami&quot; (MP4 / WebM)
+                      Kami&quot; (MP4 / WebM maks. 3 MB)
                     </label>
                     <input
                       type="file"
@@ -450,11 +473,7 @@ export default function AdminHomeIndexPage() {
                       accept="video/mp4,video/webm,video/quicktime"
                       className="form-control"
                       onChange={(e) =>
-                        handleMediaUpload(
-                          e,
-                          "home_services_video",
-                          5 * 1024 * 1024
-                        )
+                        handleMediaUpload(e, "home_services_video")
                       }
                     />
                     <div className="form-text">

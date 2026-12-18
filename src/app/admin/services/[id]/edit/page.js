@@ -37,26 +37,35 @@ export default function AdminServicesEditPage() {
 
   function handleSubmit(e) {
     e.preventDefault();
-    if (!title.trim()) return;
+    const cleanTitle = title.trim();
+    if (!cleanTitle) return;
 
     const current = loadSiteData();
-    const updatedServices = (current.services || []).map((s) =>
+    const existing = Array.isArray(current.services) ? current.services : [];
+    const updatedServices = existing.map((s) =>
       Number(s.id) === serviceId
         ? {
             ...s,
-            title: title.trim(),
+            title: cleanTitle,
             icon: icon.trim(),
             description: description.trim(),
-            sort_order: Number(sortOrder) || 0,
+            sort_order: Math.max(0, Number(sortOrder) || 0),
             is_active: isActive,
           }
         : s
     );
 
-    saveSiteData({
+    const ok = saveSiteData({
       ...current,
       services: updatedServices,
     });
+
+    if (!ok) {
+      alert(
+        "Gagal menyimpan perubahan layanan. Kemungkinan kuota localStorage browser sudah penuh."
+      );
+      return;
+    }
 
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {
@@ -110,14 +119,19 @@ export default function AdminServicesEditPage() {
               <label htmlFor="icon" className="form-label">
                 Class Bootstrap Icon
               </label>
-              <input
-                type="text"
-                id="icon"
-                placeholder="Contoh: bi-briefcase, bi-truck, bi-box-seam"
-                className="form-control"
-                value={icon}
-                onChange={(e) => setIcon(e.target.value)}
-              />
+              <div className="input-group">
+                <span className="input-group-text bg-light">
+                  <i className={`bi ${icon.trim() || "bi-briefcase"}`} />
+                </span>
+                <input
+                  type="text"
+                  id="icon"
+                  placeholder="Contoh: bi-briefcase, bi-truck, bi-box-seam"
+                  className="form-control"
+                  value={icon}
+                  onChange={(e) => setIcon(e.target.value)}
+                />
+              </div>
               <div className="form-text">
                 Gunakan nama class Bootstrap Icons (misal:{" "}
                 <code>bi-briefcase</code>, <code>bi-truck</code>,{" "}

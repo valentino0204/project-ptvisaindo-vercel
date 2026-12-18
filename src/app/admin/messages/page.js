@@ -25,38 +25,49 @@ export default function AdminMessagesPage() {
   const [selectedMessage, setSelectedMessage] = useState(null);
 
   useEffect(() => {
-    setData(loadSiteData());
+    const syncData = () => setData(loadSiteData());
+    syncData();
+
+    window.addEventListener("ptvisaindo:data-updated", syncData);
+    window.addEventListener("storage", syncData);
+    return () => {
+      window.removeEventListener("ptvisaindo:data-updated", syncData);
+      window.removeEventListener("storage", syncData);
+    };
   }, []);
 
   const messages = [...(data.messages || [])].sort(
     (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)
   );
 
-  const unreadCount = messages.filter((m) => !m.is_read).length;
+  const unreadCount = messages.filter((m) => m && !m.is_read).length;
 
   const branchTargets = Array.from(
-    new Set(messages.map((m) => m.branch_target).filter(Boolean))
+    new Set(messages.map((m) => m?.branch_target).filter(Boolean))
   );
 
   const filteredMessages = targetFilter
-    ? messages.filter((m) => m.branch_target === targetFilter)
+    ? messages.filter((m) => m?.branch_target === targetFilter)
     : messages;
 
   function markAsRead(id) {
-    const updatedMessages = (data.messages || []).map((m) =>
+    const latest = loadSiteData();
+    const updatedMessages = (latest.messages || []).map((m) =>
       m.id === id ? { ...m, is_read: true } : m
     );
-    const updated = { ...data, messages: updatedMessages };
-    saveSiteData(updated);
-    setData(updated);
-    if (selectedMessage && selectedMessage.id === id) {
-      setSelectedMessage({ ...selectedMessage, is_read: true });
+    const updated = { ...latest, messages: updatedMessages };
+
+    if (saveSiteData(updated)) {
+      setData(updated);
+      setSelectedMessage((prev) =>
+        prev && prev.id === id ? { ...prev, is_read: true } : prev
+      );
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "Pesan ditandai sudah dibaca.",
+        })
+      );
     }
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Pesan ditandai sudah dibaca.",
-      })
-    );
   }
 
   function openDetailModal(msg) {
@@ -68,18 +79,21 @@ export default function AdminMessagesPage() {
 
   function handleDelete(id) {
     if (!window.confirm("Hapus pesan ini?")) return;
-    const updatedMessages = (data.messages || []).filter((m) => m.id !== id);
-    const updated = { ...data, messages: updatedMessages };
-    saveSiteData(updated);
-    setData(updated);
-    if (selectedMessage && selectedMessage.id === id) {
-      setSelectedMessage(null);
+    const latest = loadSiteData();
+    const updatedMessages = (latest.messages || []).filter((m) => m.id !== id);
+    const updated = { ...latest, messages: updatedMessages };
+
+    if (saveSiteData(updated)) {
+      setData(updated);
+      if (selectedMessage && selectedMessage.id === id) {
+        setSelectedMessage(null);
+      }
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "Pesan masuk berhasil dihapus.",
+        })
+      );
     }
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Pesan masuk berhasil dihapus.",
-      })
-    );
   }
 
   return (
@@ -194,6 +208,14 @@ export default function AdminMessagesPage() {
                         >
                           {msg.branch_target || "-"}
                         </span>
+                        {msg.department && (
+                          <span className="badge bg-light text-dark border ms-1">
+                            {msg.department}
+                          </span>
+                        )}
+                        {msg.is_urgent && (
+                          <span className="badge bg-danger ms-1">Urgent</span>
+                        )}
                         {msg.target_email && (
                           <div className="small text-muted mt-1">
                             {msg.target_email}
@@ -300,6 +322,19 @@ export default function AdminMessagesPage() {
                     ? `(${selectedMessage.target_email})`
                     : ""}
                 </p>
+                {(selectedMessage.department || selectedMessage.is_urgent) && (
+                  <p className="mb-3">
+                    <strong>Prioritas AI:</strong>{" "}
+                    {selectedMessage.department && (
+                      <span className="badge bg-light text-dark border me-1">
+                        {selectedMessage.department}
+                      </span>
+                    )}
+                    {selectedMessage.is_urgent && (
+                      <span className="badge bg-danger">Urgent</span>
+                    )}
+                  </p>
+                )}
                 <hr />
                 <p className="fw-semibold mb-1">Isi Pesan:</p>
                 <div

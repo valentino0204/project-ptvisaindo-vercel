@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { loadSiteData } from "@/data/siteStore";
@@ -24,33 +24,59 @@ export default function AdminLayout({ children }) {
   const [authorized, setAuthorized] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [flashSuccess, setFlashSuccess] = useState("");
+  const flashTimerRef = useRef(null);
 
   useEffect(() => {
-    const rawSession = window.localStorage.getItem("ptvisaindo_admin_session");
-    if (!rawSession) {
-      router.replace("/login");
-      return;
-    }
-    setAuthorized(true);
+    const checkSession = () => {
+      const rawSession = window.localStorage.getItem("ptvisaindo_admin_session");
+      if (!rawSession) {
+        setAuthorized(false);
+        router.replace("/login");
+        return false;
+      }
+      setAuthorized(true);
+      return true;
+    };
 
     const refreshCounts = () => {
       const data = loadSiteData();
-      const unread = (data.messages || []).filter((m) => !m.is_read).length;
+      const messages = Array.isArray(data.messages) ? data.messages : [];
+      const unread = messages.filter((m) => m && !m.is_read).length;
       setUnreadCount(unread);
     };
 
+    if (!checkSession()) return;
     refreshCounts();
-    window.addEventListener("ptvisaindo:data-updated", refreshCounts);
+
+    const onStorage = (e) => {
+      if (e.key === "ptvisaindo_admin_session") {
+        checkSession();
+      }
+      refreshCounts();
+    };
 
     const onFlash = (e) => {
+      if (flashTimerRef.current) {
+        clearTimeout(flashTimerRef.current);
+      }
       setFlashSuccess(e.detail || "Perubahan berhasil disimpan.");
-      setTimeout(() => setFlashSuccess(""), 3500);
+      flashTimerRef.current = setTimeout(() => {
+        setFlashSuccess("");
+        flashTimerRef.current = null;
+      }, 3500);
     };
+
+    window.addEventListener("ptvisaindo:data-updated", refreshCounts);
+    window.addEventListener("storage", onStorage);
     window.addEventListener("ptvisaindo:flash-success", onFlash);
 
     return () => {
       window.removeEventListener("ptvisaindo:data-updated", refreshCounts);
+      window.removeEventListener("storage", onStorage);
       window.removeEventListener("ptvisaindo:flash-success", onFlash);
+      if (flashTimerRef.current) {
+        clearTimeout(flashTimerRef.current);
+      }
     };
   }, [router]);
 

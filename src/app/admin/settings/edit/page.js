@@ -3,20 +3,29 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { loadSiteData, saveSiteData } from "@/data/siteStore";
+import {
+  DEFAULT_SITE_DATA,
+  loadSiteData,
+  saveSiteData,
+} from "@/data/siteStore";
+
+const DEFAULT_LOGO = "/images/logo-visa.png";
 
 export default function AdminSettingsEditPage() {
   const router = useRouter();
   const [siteName, setSiteName] = useState("PT Visa Indo");
   const [footerDescription, setFooterDescription] = useState("");
-  const [currentLogo, setCurrentLogo] = useState("/images/logo-visa.png");
+  const [currentLogo, setCurrentLogo] = useState(DEFAULT_LOGO);
 
   useEffect(() => {
     const data = loadSiteData();
-    const s = data.settings || {};
+    const s = {
+      ...DEFAULT_SITE_DATA.settings,
+      ...(data.settings || {}),
+    };
     setSiteName(s.site_name || s.site_brand_name || "PT Visa Indo");
     setFooterDescription(s.footer_description || "");
-    setCurrentLogo(s.site_logo || "/images/logo-visa.png");
+    setCurrentLogo(s.site_logo || DEFAULT_LOGO);
   }, []);
 
   function handleLogoChange(e) {
@@ -37,19 +46,30 @@ export default function AdminSettingsEditPage() {
 
   function handleSubmit(e) {
     e.preventDefault();
-    if (!siteName.trim()) return;
+    const cleanName = siteName.trim();
+    if (!cleanName) return;
+
     const current = loadSiteData();
     const updated = {
       ...current,
       settings: {
-        ...current.settings,
-        site_name: siteName.trim(),
-        site_brand_name: siteName.trim(),
-        footer_description: footerDescription,
+        ...DEFAULT_SITE_DATA.settings,
+        ...(current.settings || {}),
+        site_name: cleanName,
+        site_brand_name: cleanName,
+        footer_description: footerDescription.trim(),
         site_logo: currentLogo,
       },
     };
-    saveSiteData(updated);
+
+    const ok = saveSiteData(updated);
+    if (!ok) {
+      alert(
+        "Gagal menyimpan pengaturan. Kemungkinan ukuran logo melebihi batas localStorage browser."
+      );
+      return;
+    }
+
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {
         detail: "Pengaturan situs berhasil diperbarui.",

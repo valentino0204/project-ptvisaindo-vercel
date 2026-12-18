@@ -55,27 +55,36 @@ export default function AdminProductsEditPage() {
 
   function handleSubmit(e) {
     e.preventDefault();
-    if (!title.trim()) return;
+    const cleanTitle = title.trim();
+    if (!cleanTitle) return;
 
     const current = loadSiteData();
-    const updatedProducts = (current.products || []).map((p) =>
+    const existing = Array.isArray(current.products) ? current.products : [];
+    const updatedProducts = existing.map((p) =>
       Number(p.id) === productId
         ? {
             ...p,
-            title: title.trim(),
+            title: cleanTitle,
             description: description.trim(),
             secondary_description: secondaryDescription.trim(),
-            sort_order: Number(sortOrder) || 0,
+            sort_order: Math.max(0, Number(sortOrder) || 0),
             image: currentImg,
             is_active: isActive,
           }
         : p
     );
 
-    saveSiteData({
+    const ok = saveSiteData({
       ...current,
       products: updatedProducts,
     });
+
+    if (!ok) {
+      alert(
+        "Gagal menyimpan perubahan produk. Kemungkinan ukuran gambar melebihi batas localStorage browser."
+      );
+      return;
+    }
 
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {

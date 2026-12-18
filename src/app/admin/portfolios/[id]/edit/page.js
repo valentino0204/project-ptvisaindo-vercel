@@ -32,7 +32,7 @@ export default function AdminPortfoliosEditPage() {
     }
     setTitle(target.title || "");
     setCategory(target.category || "");
-    setYear(target.year ?? "");
+    setYear(target.year !== undefined && target.year !== null ? String(target.year) : "");
     setDescription(target.description || "");
     setSortOrder(target.sort_order ?? 0);
     setCurrentImg(target.image || "");
@@ -57,16 +57,23 @@ export default function AdminPortfoliosEditPage() {
 
   function handleSubmit(e) {
     e.preventDefault();
-    if (!title.trim()) return;
+    const cleanTitle = title.trim();
+    if (!cleanTitle) return;
+
+    const cleanYearStr = String(year).trim();
+    const parsedYear =
+      cleanYearStr !== "" && !Number.isNaN(Number(cleanYearStr))
+        ? Number(cleanYearStr)
+        : "";
 
     const current = loadSiteData();
     const updatedPortfolios = (current.portfolios || []).map((p) =>
       Number(p.id) === portfolioId
         ? {
             ...p,
-            title: title.trim(),
+            title: cleanTitle,
             category: category.trim(),
-            year: year !== "" ? Number(year) : "",
+            year: parsedYear,
             description: description.trim(),
             sort_order: Number(sortOrder) || 0,
             image: currentImg,
@@ -75,10 +82,17 @@ export default function AdminPortfoliosEditPage() {
         : p
     );
 
-    saveSiteData({
+    const ok = saveSiteData({
       ...current,
       portfolios: updatedPortfolios,
     });
+
+    if (!ok) {
+      alert(
+        "Gagal menyimpan perubahan. Kemungkinan ukuran gambar melebihi batas localStorage browser."
+      );
+      return;
+    }
 
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {

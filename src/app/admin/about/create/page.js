@@ -3,12 +3,23 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { loadSiteData, saveSiteData } from "@/data/siteStore";
+import {
+  DEFAULT_SITE_DATA,
+  loadSiteData,
+  saveSiteData,
+} from "@/data/siteStore";
 
 export default function AdminAboutCreatePage() {
   const router = useRouter();
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
+  const initialSettings = {
+    ...DEFAULT_SITE_DATA.settings,
+    ...(loadSiteData().settings || {}),
+  };
+
+  const [title, setTitle] = useState(initialSettings.about_header_title || "");
+  const [description, setDescription] = useState(
+    initialSettings.about_header_description || ""
+  );
 
   function handleSubmit(e) {
     e.preventDefault();
@@ -18,27 +29,32 @@ export default function AdminAboutCreatePage() {
     const updated = {
       ...current,
       settings: {
-        ...current.settings,
-        about_title: title.trim(),
-        about_description: description.trim(),
+        ...DEFAULT_SITE_DATA.settings,
+        ...(current.settings || {}),
+        about_header_title: title.trim(),
+        about_header_description: description.trim(),
       },
     };
-    saveSiteData(updated);
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Konten Tentang Kami berhasil disimpan.",
-      })
-    );
-    router.push("/admin/about");
+
+    const ok = saveSiteData(updated);
+    if (ok) {
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "Konten Tentang Kami berhasil disimpan.",
+        })
+      );
+      router.push("/admin/about");
+    }
   }
 
   return (
     <div>
       <div className="d-flex justify-content-between align-items-center mb-4">
         <div>
-          <h3 className="mb-1">Tambah Konten Tentang Kami</h3>
+          <h3 className="mb-1">Tambah / Ubah Header Tentang Kami</h3>
           <p className="text-muted mb-0">
-            Kelola data halaman Tentang Kami PT Visa Indo
+            Perubahan akan langsung memperbarui bagian header di{" "}
+            <code>/admin/about</code> dan <code>/tentang-kami</code>.
           </p>
         </div>
         <Link href="/admin/about" className="btn btn-outline-secondary">
@@ -50,12 +66,12 @@ export default function AdminAboutCreatePage() {
         <div className="card-body">
           <form onSubmit={handleSubmit}>
             <div className="mb-3">
-              <label htmlFor="title" className="form-label">
-                Judul Bagian
+              <label htmlFor="about_header_title" className="form-label">
+                Judul Utama
               </label>
               <input
                 type="text"
-                id="title"
+                id="about_header_title"
                 className="form-control"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -64,11 +80,11 @@ export default function AdminAboutCreatePage() {
             </div>
 
             <div className="mb-3">
-              <label htmlFor="description" className="form-label">
-                Deskripsi
+              <label htmlFor="about_header_description" className="form-label">
+                Deskripsi Header
               </label>
               <textarea
-                id="description"
+                id="about_header_description"
                 rows={4}
                 className="form-control"
                 value={description}

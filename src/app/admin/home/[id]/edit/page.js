@@ -3,30 +3,41 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { loadSiteData, saveSiteData } from "@/data/siteStore";
+import {
+  DEFAULT_SITE_DATA,
+  loadSiteData,
+  saveSiteData,
+} from "@/data/siteStore";
+
+const DEFAULT_SLIDES = {
+  1: "/images/tongkang-1.jpg",
+  2: "/images/tongkang-2.jpg",
+  3: "/images/tongkang-3.jpg",
+};
+const DEFAULT_VIDEO = "/videos/coal-barge-bg-1.mp4";
 
 export default function AdminHomeEditPage() {
   const router = useRouter();
   const [heroTitle, setHeroTitle] = useState("");
   const [heroSubtitle, setHeroSubtitle] = useState("");
-  const [slides, setSlides] = useState({
-    1: "/images/tongkang-1.jpg",
-    2: "/images/tongkang-2.jpg",
-    3: "/images/tongkang-3.jpg",
-  });
-  const [srvVideo, setSrvVideo] = useState("/videos/coal-barge-bg-1.mp4");
+  const [slides, setSlides] = useState(DEFAULT_SLIDES);
+  const [srvVideo, setSrvVideo] = useState(DEFAULT_VIDEO);
 
   useEffect(() => {
     const data = loadSiteData();
-    const s = data.settings || {};
+    const s = {
+      ...DEFAULT_SITE_DATA.settings,
+      ...(data.settings || {}),
+    };
+
     setHeroTitle(s.home_hero_title || "");
     setHeroSubtitle(s.home_hero_subtitle || s.home_hero_desc || "");
     setSlides({
-      1: s.home_hero_slide1 || "/images/tongkang-1.jpg",
-      2: s.home_hero_slide2 || "/images/tongkang-2.jpg",
-      3: s.home_hero_slide3 || "/images/tongkang-3.jpg",
+      1: s.home_hero_slide1 || DEFAULT_SLIDES[1],
+      2: s.home_hero_slide2 || DEFAULT_SLIDES[2],
+      3: s.home_hero_slide3 || DEFAULT_SLIDES[3],
     });
-    setSrvVideo(s.home_services_video || "/videos/coal-barge-bg-1.mp4");
+    setSrvVideo(s.home_services_video || DEFAULT_VIDEO);
   }, []);
 
   function handleSlideFile(num, e) {
@@ -48,8 +59,10 @@ export default function AdminHomeEditPage() {
   function handleVideoFile(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      alert("Ukuran video maksimal 5 MB.");
+    if (file.size > 3 * 1024 * 1024) {
+      alert(
+        "Ukuran video terlalu besar untuk penyimpanan browser (maks. 3 MB). Untuk video HD, letakkan file di folder /public/videos/."
+      );
       return;
     }
     const reader = new FileReader();
@@ -64,20 +77,36 @@ export default function AdminHomeEditPage() {
   function handleSubmit(e) {
     e.preventDefault();
     const current = loadSiteData();
+    const cleanTitle = heroTitle.trim();
+    const cleanSubtitle = heroSubtitle.trim();
+
     const updated = {
       ...current,
       settings: {
-        ...current.settings,
-        home_hero_title: heroTitle,
-        home_hero_subtitle: heroSubtitle,
-        home_hero_desc: heroSubtitle || current.settings.home_hero_desc,
+        ...DEFAULT_SITE_DATA.settings,
+        ...(current.settings || {}),
+        home_hero_title: cleanTitle,
+        home_hero_subtitle: cleanSubtitle,
+        home_hero_desc:
+          cleanSubtitle ||
+          current.settings?.home_hero_desc ||
+          DEFAULT_SITE_DATA.settings?.home_hero_desc ||
+          "",
         home_hero_slide1: slides[1],
         home_hero_slide2: slides[2],
         home_hero_slide3: slides[3],
         home_services_video: srvVideo,
       },
     };
-    saveSiteData(updated);
+
+    const ok = saveSiteData(updated);
+    if (!ok) {
+      alert(
+        "Gagal menyimpan perubahan. Kemungkinan ukuran gambar/video melebihi batas localStorage browser."
+      );
+      return;
+    }
+
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {
         detail: "Konten Beranda berhasil diperbarui.",
@@ -160,7 +189,7 @@ export default function AdminHomeEditPage() {
                   src={srvVideo}
                   controls
                   muted
-                  className="rounded border mb-2"
+                  className="rounded border mb-2 d-block"
                   style={{ maxWidth: 360, maxHeight: 200 }}
                 />
               )}
@@ -170,6 +199,10 @@ export default function AdminHomeEditPage() {
                 className="form-control"
                 onChange={handleVideoFile}
               />
+              <div className="form-text">
+                Disarankan di bawah 3 MB agar tidak memenuhi kuota penyimpanan
+                browser.
+              </div>
             </div>
 
             <div className="d-flex gap-2">

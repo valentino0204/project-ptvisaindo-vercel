@@ -2,17 +2,24 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { DEFAULT_SITE_DATA, loadSiteData, saveSiteData } from "@/data/siteStore";
+import {
+  DEFAULT_SITE_DATA,
+  loadSiteData,
+  saveSiteData,
+} from "@/data/siteStore";
 
 export default function AdminContactIndexPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
   const [activeTab, setActiveTab] = useState("ct-hero");
-  const [formSettings, setFormSettings] = useState({});
+  const [formSettings, setFormSettings] = useState(DEFAULT_SITE_DATA.settings);
 
   useEffect(() => {
     const loaded = loadSiteData();
     setData(loaded);
-    setFormSettings(loaded.settings || {});
+    setFormSettings({
+      ...DEFAULT_SITE_DATA.settings,
+      ...(loaded.settings || {}),
+    });
   }, []);
 
   const val = (key, fallback = "") =>
@@ -44,37 +51,67 @@ export default function AdminContactIndexPage() {
 
   function handleSavePageContent(e) {
     e.preventDefault();
-    const updated = {
-      ...data,
-      settings: {
-        ...data.settings,
-        ...formSettings,
-      },
+    const latest = loadSiteData();
+    const cleanAddress = (formSettings.contact_address || "").trim();
+    const cleanEmail = (formSettings.contact_email || "").trim();
+    const mapQuery =
+      (formSettings.contact_head_map_query || "").trim() || cleanAddress;
+
+    const updatedSettings = {
+      ...DEFAULT_SITE_DATA.settings,
+      ...(latest.settings || {}),
+      ...formSettings,
+      contact_address: cleanAddress,
+      contact_email: cleanEmail,
+      footer_address: cleanAddress,
+      footer_email: cleanEmail,
+      contact_map_embed: mapQuery
+        ? `https://www.google.com/maps?q=${encodeURIComponent(
+            mapQuery
+          )}&output=embed`
+        : "",
+      contact_map_link: mapQuery
+        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+            mapQuery
+          )}`
+        : "",
     };
-    saveSiteData(updated);
-    setData(updated);
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Pengaturan halaman Kontak berhasil disimpan.",
-      })
-    );
+
+    const updated = {
+      ...latest,
+      settings: updatedSettings,
+    };
+
+    if (saveSiteData(updated)) {
+      setData(updated);
+      setFormSettings(updatedSettings);
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "Pengaturan halaman Kontak berhasil disimpan.",
+        })
+      );
+    }
   }
 
   function handleDeleteBranch(id) {
     if (!window.confirm("Hapus kantor cabang ini?")) return;
-    const nextBranches = (data.branches || []).filter((b) => b.id !== id);
-    const updated = { ...data, branches: nextBranches };
-    saveSiteData(updated);
-    setData(updated);
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Kantor cabang berhasil dihapus.",
-      })
-    );
+    const latest = loadSiteData();
+    const nextBranches = (latest.branches || []).filter((b) => b.id !== id);
+    const updated = { ...latest, branches: nextBranches };
+    if (saveSiteData(updated)) {
+      setData(updated);
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "Kantor cabang berhasil dihapus.",
+        })
+      );
+    }
   }
 
   const heroMedia = val("contact_hero_media", "/images/bg-visa-batubara.png");
-  const isHeroVideo = /\.(mp4|webm|mov)$/i.test(heroMedia);
+  const isHeroVideo =
+    /\.(mp4|webm|mov)$/i.test(heroMedia) ||
+    heroMedia.startsWith("data:video/");
 
   const offices = [1, 2, 3].map((num) => ({
     num,
@@ -82,8 +119,8 @@ export default function AdminContactIndexPage() {
       `contact_office${num}_image`,
       [
         "/images/office/kantor-pintu.jpg",
-        "/images/office/ruang-rapat-1.jpg",
-        "/images/office/ruang-rapat-2.jpg",
+        "/images/office/kantor-ruang-kerja.jpg",
+        "/images/office/kantor-meeting.jpg",
       ][num - 1]
     ),
   }));
@@ -355,16 +392,12 @@ export default function AdminContactIndexPage() {
                   <input
                     type="email"
                     className="form-control"
-                    value={val("contact_head_email")}
-                    onChange={(e) =>
-                      setField("contact_head_email", e.target.value)
-                    }
+                    value={val("contact_email")}
+                    onChange={(e) => setField("contact_email", e.target.value)}
                   />
                 </div>
                 <div className="col-md-4">
-                  <label className="form-label">
-                    No. Telepon (Tampilan)
-                  </label>
+                  <label className="form-label">No. Telepon (Tampilan)</label>
                   <input
                     type="text"
                     className="form-control"
@@ -375,9 +408,7 @@ export default function AdminContactIndexPage() {
                   />
                 </div>
                 <div className="col-md-4">
-                  <label className="form-label">
-                    No. Telepon (Link tel:)
-                  </label>
+                  <label className="form-label">No. Telepon (Link tel:)</label>
                   <input
                     type="text"
                     className="form-control"
@@ -389,11 +420,12 @@ export default function AdminContactIndexPage() {
                 </div>
                 <div className="col-md-8">
                   <label className="form-label">
-                    Kata Kunci Lokasi Google Maps
+                    Kata Kunci Lokasi Google Maps (opsional)
                   </label>
                   <input
                     type="text"
                     className="form-control"
+                    placeholder="Kosongkan untuk memakai alamat lengkap"
                     value={val("contact_head_map_query")}
                     onChange={(e) =>
                       setField("contact_head_map_query", e.target.value)
@@ -407,9 +439,9 @@ export default function AdminContactIndexPage() {
                   <textarea
                     rows={2}
                     className="form-control"
-                    value={val("contact_head_address")}
+                    value={val("contact_address")}
                     onChange={(e) =>
-                      setField("contact_head_address", e.target.value)
+                      setField("contact_address", e.target.value)
                     }
                   />
                 </div>

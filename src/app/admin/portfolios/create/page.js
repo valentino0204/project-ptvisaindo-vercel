@@ -9,7 +9,7 @@ export default function AdminPortfoliosCreatePage() {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("");
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [year, setYear] = useState(String(new Date().getFullYear()));
   const [description, setDescription] = useState("");
   const [sortOrder, setSortOrder] = useState(0);
   const [image, setImage] = useState("");
@@ -33,29 +33,43 @@ export default function AdminPortfoliosCreatePage() {
 
   function handleSubmit(e) {
     e.preventDefault();
-    if (!title.trim()) return;
+    const cleanTitle = title.trim();
+    if (!cleanTitle) return;
+
+    const cleanYearStr = String(year).trim();
+    const parsedYear =
+      cleanYearStr !== "" && !Number.isNaN(Number(cleanYearStr))
+        ? Number(cleanYearStr)
+        : "";
 
     const current = loadSiteData();
-    const existing = current.portfolios || [];
+    const existing = Array.isArray(current.portfolios) ? current.portfolios : [];
     const nextId =
       existing.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) +
       1;
 
     const newPortfolio = {
       id: nextId,
-      title: title.trim(),
+      title: cleanTitle,
       category: category.trim(),
-      year: year ? Number(year) : "",
+      year: parsedYear,
       description: description.trim(),
       sort_order: Number(sortOrder) || 0,
       image,
       is_active: isActive,
     };
 
-    saveSiteData({
+    const ok = saveSiteData({
       ...current,
       portfolios: [...existing, newPortfolio],
     });
+
+    if (!ok) {
+      alert(
+        "Gagal menyimpan portofolio. Kemungkinan ukuran gambar melebihi batas localStorage browser."
+      );
+      return;
+    }
 
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {

@@ -5,6 +5,16 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { loadSiteData, saveSiteData } from "@/data/siteStore";
 
+function normalizeSlug(rawSlug) {
+  return String(rawSlug || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
 export default function AdminSettingsPageEdit() {
   const params = useParams();
   const router = useRouter();
@@ -57,15 +67,25 @@ export default function AdminSettingsPageEdit() {
 
   function handleSubmit(e) {
     e.preventDefault();
-    if (!title.trim() || !slug.trim() || !content.trim()) return;
+    const cleanTitle = title.trim();
+    const cleanSlug = normalizeSlug(slug);
+    const cleanContent = content.trim();
+    if (!cleanTitle || !cleanSlug || !cleanContent) {
+      alert("Judul, Slug URL yang valid, dan Isi Konten wajib diisi.");
+      return;
+    }
 
     const current = loadSiteData();
-    const updatedPages = (current.customPages || []).map((p) =>
+    const existing = Array.isArray(current.customPages)
+      ? current.customPages
+      : [];
+
+    const updatedPages = existing.map((p) =>
       Number(p.id) === pageId
         ? {
             ...p,
-            title: title.trim(),
-            slug: slug.trim(),
+            title: cleanTitle,
+            slug: cleanSlug,
             eyebrow: eyebrow.trim(),
             subtitle: subtitle.trim(),
             banner_image: bannerImage,
@@ -75,10 +95,17 @@ export default function AdminSettingsPageEdit() {
         : p
     );
 
-    saveSiteData({
+    const ok = saveSiteData({
       ...current,
       customPages: updatedPages,
     });
+
+    if (!ok) {
+      alert(
+        "Gagal menyimpan perubahan halaman. Kemungkinan ukuran gambar melebihi batas localStorage browser."
+      );
+      return;
+    }
 
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {
@@ -155,9 +182,26 @@ export default function AdminSettingsPageEdit() {
                 />
               </div>
               <div className="col-12">
-                <label className="form-label">
-                  Ganti Gambar Banner (Opsional)
+                <label className="form-label d-block">
+                  Gambar Banner (Opsional — maks. 2 MB)
                 </label>
+                {bannerImage && (
+                  <div className="mb-2 d-flex align-items-start gap-2">
+                    <img
+                      src={bannerImage}
+                      alt="Preview Banner"
+                      className="img-thumbnail"
+                      style={{ width: 180, height: 100, objectFit: "cover" }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-danger"
+                      onClick={() => setBannerImage("")}
+                    >
+                      Hapus Banner
+                    </button>
+                  </div>
+                )}
                 <input
                   type="file"
                   accept="image/*"
@@ -193,10 +237,13 @@ export default function AdminSettingsPageEdit() {
               </div>
             </div>
 
-            <div className="mt-4 pt-3 border-top">
+            <div className="mt-4 pt-3 border-top d-flex gap-2">
               <button type="submit" className="btn btn-primary">
                 Perbarui Halaman
               </button>
+              <Link href="/admin/settings" className="btn btn-secondary">
+                Batal
+              </Link>
             </div>
           </form>
         </div>

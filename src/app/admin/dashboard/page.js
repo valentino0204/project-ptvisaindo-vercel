@@ -8,25 +8,31 @@ import {
   loadAnalytics,
 } from "@/data/siteStore";
 
+const EMPTY_ANALYTICS = {
+  todayViews: 0,
+  todayVisitors: 0,
+  totalViews7d: 0,
+  chartLabels: [],
+  chartViews: [],
+  chartVisitors: [],
+  topPages: [],
+  desktop: 1,
+  mobile: 0,
+};
+
 export default function AdminDashboardPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
   const [adminName, setAdminName] = useState("Administrator");
   const [showAlert, setShowAlert] = useState(true);
-  const [analytics, setAnalytics] = useState({
-    todayViews: 0,
-    todayVisitors: 0,
-    totalViews7d: 0,
-    chartLabels: [],
-    chartViews: [],
-    chartVisitors: [],
-    topPages: [],
-    desktop: 1,
-    mobile: 0,
-  });
+  const [analytics, setAnalytics] = useState(EMPTY_ANALYTICS);
 
   useEffect(() => {
-    setData(loadSiteData());
-    setAnalytics(loadAnalytics());
+    const syncAll = () => {
+      setData(loadSiteData());
+      setAnalytics({ ...EMPTY_ANALYTICS, ...(loadAnalytics() || {}) });
+    };
+
+    syncAll();
 
     try {
       const session = JSON.parse(
@@ -34,22 +40,33 @@ export default function AdminDashboardPage() {
       );
       if (session.name) setAdminName(session.name);
     } catch {
-      // Abaikan
+      // Abaikan jika sesi tidak valid
     }
 
-    const onUpdate = () => {
-      setData(loadSiteData());
-      setAnalytics(loadAnalytics());
+    window.addEventListener("ptvisaindo:data-updated", syncAll);
+    window.addEventListener("storage", syncAll);
+    return () => {
+      window.removeEventListener("ptvisaindo:data-updated", syncAll);
+      window.removeEventListener("storage", syncAll);
     };
-    window.addEventListener("ptvisaindo:data-updated", onUpdate);
-    return () => window.removeEventListener("ptvisaindo:data-updated", onUpdate);
   }, []);
 
   const servicesCount = (data.services || []).filter(
-    (s) => s.is_active !== false
+    (s) => s && s.is_active !== false
   ).length;
   const messagesCount = (data.messages || []).length;
+  const unreadMessagesCount = (data.messages || []).filter(
+    (m) => m && !m.is_read
+  ).length;
   const portfoliosCount = (data.portfolios || []).length;
+  const activeBranchesCount = (data.branches || []).filter(
+    (b) =>
+      b &&
+      b.is_active !== false &&
+      typeof b.address === "string" &&
+      b.address.trim().length > 0 &&
+      !/alamat lengkap/i.test(b.address)
+  ).length;
 
   const topCards = [
     {
@@ -62,7 +79,10 @@ export default function AdminDashboardPage() {
     },
     {
       total: messagesCount,
-      label: "Pesan Masuk",
+      label:
+        unreadMessagesCount > 0
+          ? `Pesan Masuk (${unreadMessagesCount} baru)`
+          : "Pesan Masuk",
       icon: "bi-envelope",
       bg: "sufee-bg-coral",
       url: "/admin/messages",
@@ -99,8 +119,8 @@ export default function AdminDashboardPage() {
     {
       head_class: "sufee-head-slate",
       icon: "bi-geo-alt",
-      left_val: "Kantor",
-      left_sub: "Pusat & Cabang",
+      left_val: activeBranchesCount,
+      left_sub: "Kantor Aktif",
       right_val: "Kelola",
       right_sub: "Lokasi",
       url: "/admin/contact",
@@ -137,7 +157,16 @@ export default function AdminDashboardPage() {
     ((analytics.mobile || 0) / totalDeviceVisits) * 100
   );
 
-  const maxChartVal = Math.max(1, ...(analytics.chartViews || [1]));
+  const chartViews = Array.isArray(analytics.chartViews)
+    ? analytics.chartViews
+    : [];
+  const chartLabels = Array.isArray(analytics.chartLabels)
+    ? analytics.chartLabels
+    : [];
+  const chartVisitors = Array.isArray(analytics.chartVisitors)
+    ? analytics.chartVisitors
+    : [];
+  const maxChartVal = Math.max(1, ...chartViews);
 
   return (
     <>
@@ -284,7 +313,7 @@ export default function AdminDashboardPage() {
           <nav aria-label="breadcrumb">
             <ol className="breadcrumb mb-0 small">
               <li className="breadcrumb-item">
-                <a href="/" target="_blank" rel="noopener">
+                <a href="/" target="_blank" rel="noopener noreferrer">
                   Website
                 </a>
               </li>
@@ -388,53 +417,75 @@ export default function AdminDashboardPage() {
               </div>
 
               {/* Grafik Bar Interaktif 7 Hari */}
-              <div
-                className="d-flex align-items-end justify-content-between gap-2 pt-3 px-2"
-                style={{ height: 240, borderBottom: "1px solid #e9ecef" }}
-              >
-                {(analytics.chartLabels || []).map((lbl, idx) => {
-                  const v = analytics.chartViews[idx] || 0;
-                  const u = analytics.chartVisitors[idx] || 0;
-                  const vHeight = Math.max(6, Math.round((v / maxChartVal) * 165));
-                  const uHeight = Math.max(4, Math.round((u / maxChartVal) * 165));
-                  return (
-                    <div
-                      key={idx}
-                      className="flex-fill d-flex flex-column align-items-center"
-                    >
-                      <div className="small text-muted mb-1" style={{ fontSize: 11 }}>
-                        {v}v / {u}u
-                      </div>
+              {chartLabels.length > 0 ? (
+                <div
+                  className="d-flex align-items-end justify-content-between gap-2 pt-3 px-2"
+                  style={{ height: 240, borderBottom: "1px solid #e9ecef" }}
+                >
+                  {chartLabels.map((lbl, idx) => {
+                    const v = chartViews[idx] || 0;
+                    const u = chartVisitors[idx] || 0;
+                    const vHeight = Math.max(
+                      6,
+                      Math.round((v / maxChartVal) * 165)
+                    );
+                    const uHeight = Math.max(
+                      4,
+                      Math.round((u / maxChartVal) * 165)
+                    );
+                    return (
                       <div
-                        className="d-flex align-items-end gap-1"
-                        style={{ height: 170 }}
+                        key={idx}
+                        className="flex-fill d-flex flex-column align-items-center"
                       >
                         <div
-                          title={`Views: ${v}`}
-                          style={{
-                            width: 16,
-                            height: vHeight,
-                            backgroundColor: "#2b9eb3",
-                            borderRadius: "4px 4px 0 0",
-                          }}
-                        />
+                          className="small text-muted mb-1"
+                          style={{ fontSize: 11 }}
+                        >
+                          {v}v / {u}u
+                        </div>
                         <div
-                          title={`Pengunjung Unik: ${u}`}
-                          style={{
-                            width: 16,
-                            height: uHeight,
-                            backgroundColor: "#3da36d",
-                            borderRadius: "4px 4px 0 0",
-                          }}
-                        />
+                          className="d-flex align-items-end gap-1"
+                          style={{ height: 170 }}
+                        >
+                          <div
+                            title={`Views: ${v}`}
+                            style={{
+                              width: 16,
+                              height: vHeight,
+                              backgroundColor: "#2b9eb3",
+                              borderRadius: "4px 4px 0 0",
+                            }}
+                          />
+                          <div
+                            title={`Pengunjung Unik: ${u}`}
+                            style={{
+                              width: 16,
+                              height: uHeight,
+                              backgroundColor: "#3da36d",
+                              borderRadius: "4px 4px 0 0",
+                            }}
+                          />
+                        </div>
+                        <div
+                          className="small text-muted mt-2"
+                          style={{ fontSize: 11 }}
+                        >
+                          {lbl}
+                        </div>
                       </div>
-                      <div className="small text-muted mt-2" style={{ fontSize: 11 }}>
-                        {lbl}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div
+                  className="d-flex align-items-center justify-content-center text-muted small"
+                  style={{ height: 240, borderBottom: "1px solid #e9ecef" }}
+                >
+                  Belum ada data trafik 7 hari terakhir.
+                </div>
+              )}
+
               <div className="d-flex gap-4 mt-2 small text-muted">
                 <span>
                   <span
@@ -535,7 +586,7 @@ export default function AdminDashboardPage() {
                 <a
                   href={mod.url}
                   target="_blank"
-                  rel="noopener"
+                  rel="noopener noreferrer"
                   className="text-decoration-none d-block h-100"
                 >
                   <div className="sufee-module-card">

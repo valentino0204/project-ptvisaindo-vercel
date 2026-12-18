@@ -3,21 +3,42 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { loadSiteData, saveSiteData } from "@/data/siteStore";
+import {
+  DEFAULT_SITE_DATA,
+  loadSiteData,
+  saveSiteData,
+} from "@/data/siteStore";
 
 export default function AdminHomeCreatePage() {
   const router = useRouter();
-  const [heroTitle, setHeroTitle] = useState("");
-  const [heroSubtitle, setHeroSubtitle] = useState("");
+  const initialSettings = {
+    ...DEFAULT_SITE_DATA.settings,
+    ...(loadSiteData().settings || {}),
+  };
+
+  const [heroTitle, setHeroTitle] = useState(
+    initialSettings.home_hero_title || ""
+  );
+  const [heroSubtitle, setHeroSubtitle] = useState(
+    initialSettings.home_hero_subtitle || initialSettings.home_hero_desc || ""
+  );
   const [slide1, setSlide1] = useState("");
 
   function handleFileChange(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      alert("Ukuran file maksimal 5 MB.");
+
+    const isVideo = file.type.startsWith("video/");
+    const maxBytes = isVideo ? 3 * 1024 * 1024 : 2 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      alert(
+        isVideo
+          ? "Ukuran video maksimal 3 MB untuk penyimpanan browser."
+          : "Ukuran gambar maksimal 2 MB."
+      );
       return;
     }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
@@ -29,19 +50,35 @@ export default function AdminHomeCreatePage() {
 
   function handleSubmit(e) {
     e.preventDefault();
-    if (!heroTitle.trim()) return;
+    const cleanTitle = heroTitle.trim();
+    const cleanSubtitle = heroSubtitle.trim();
+    if (!cleanTitle) return;
 
     const current = loadSiteData();
     const updated = {
       ...current,
       settings: {
-        ...current.settings,
-        home_hero_title: heroTitle.trim(),
-        home_hero_desc: heroSubtitle.trim() || current.settings.home_hero_desc,
+        ...DEFAULT_SITE_DATA.settings,
+        ...(current.settings || {}),
+        home_hero_title: cleanTitle,
+        home_hero_subtitle: cleanSubtitle,
+        home_hero_desc:
+          cleanSubtitle ||
+          current.settings?.home_hero_desc ||
+          DEFAULT_SITE_DATA.settings?.home_hero_desc ||
+          "",
         ...(slide1 ? { home_hero_slide1: slide1 } : {}),
       },
     };
-    saveSiteData(updated);
+
+    const ok = saveSiteData(updated);
+    if (!ok) {
+      alert(
+        "Gagal menyimpan perubahan. Kemungkinan ukuran gambar/video melebihi batas localStorage browser."
+      );
+      return;
+    }
+
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {
         detail: "Konten Beranda berhasil disimpan.",
@@ -50,13 +87,15 @@ export default function AdminHomeCreatePage() {
     router.push("/admin/home");
   }
 
+  const isPreviewVideo = slide1.startsWith("data:video/");
+
   return (
     <div>
       <div className="d-flex justify-content-between align-items-center mb-4">
         <div>
-          <h3 className="mb-1">Tambah Konten Beranda</h3>
+          <h3 className="mb-1">Tambah / Ubah Konten Beranda</h3>
           <p className="text-muted mb-0">
-            Kelola konten halaman Beranda PT Visa Indo
+            Kelola konten utama halaman Beranda PT Visa Indo
           </p>
         </div>
         <Link href="/admin/home" className="btn btn-outline-secondary">
@@ -95,9 +134,27 @@ export default function AdminHomeCreatePage() {
             </div>
 
             <div className="mb-3">
-              <label htmlFor="slide_image" className="form-label">
-                Gambar Slide / Media (Opsional — JPG, JPEG, PNG, WEBP, MP4)
+              <label htmlFor="slide_image" className="form-label d-block">
+                Gambar Slide 1 / Media (Opsional — JPG, PNG, WEBP maks. 2 MB;
+                MP4 maks. 3 MB)
               </label>
+              {slide1 &&
+                (isPreviewVideo ? (
+                  <video
+                    src={slide1}
+                    controls
+                    muted
+                    className="rounded border mb-2 d-block"
+                    style={{ maxWidth: 280, maxHeight: 160 }}
+                  />
+                ) : (
+                  <img
+                    src={slide1}
+                    alt="Preview Slide 1"
+                    className="img-thumbnail mb-2 d-block"
+                    style={{ width: 220, height: 120, objectFit: "cover" }}
+                  />
+                ))}
               <input
                 type="file"
                 id="slide_image"

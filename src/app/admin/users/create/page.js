@@ -17,7 +17,10 @@ export default function AdminUsersCreatePage() {
     e.preventDefault();
     setErrorMsg("");
 
-    if (!name.trim() || !email.trim() || !password) {
+    const cleanName = name.trim();
+    const cleanEmail = email.trim();
+
+    if (!cleanName || !cleanEmail || !password) {
       setErrorMsg("Nama, email, dan password wajib diisi.");
       return;
     }
@@ -31,9 +34,9 @@ export default function AdminUsersCreatePage() {
     }
 
     const current = loadSiteData();
-    const existing = current.users || [];
+    const existing = Array.isArray(current.users) ? current.users : [];
     const emailTaken = existing.some(
-      (u) => (u.email || "").toLowerCase() === email.trim().toLowerCase()
+      (u) => (u.email || "").toLowerCase() === cleanEmail.toLowerCase()
     );
     if (emailTaken) {
       setErrorMsg("Email sudah digunakan oleh user lain.");
@@ -46,16 +49,23 @@ export default function AdminUsersCreatePage() {
 
     const newUser = {
       id: nextId,
-      name: name.trim(),
-      email: email.trim(),
+      name: cleanName,
+      email: cleanEmail,
       password,
       created_at: new Date().toISOString(),
     };
 
-    saveSiteData({
+    const ok = saveSiteData({
       ...current,
       users: [...existing, newUser],
     });
+
+    if (!ok) {
+      setErrorMsg(
+        "Gagal menyimpan user baru. Kemungkinan kuota localStorage browser sudah penuh."
+      );
+      return;
+    }
 
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {
@@ -141,9 +151,14 @@ export default function AdminUsersCreatePage() {
               </div>
             </div>
 
-            <button type="submit" className="btn btn-primary">
-              <i className="bi bi-check-lg me-1" /> Simpan User
-            </button>
+            <div className="d-flex gap-2">
+              <button type="submit" className="btn btn-primary">
+                <i className="bi bi-check-lg me-1" /> Simpan User
+              </button>
+              <Link href="/admin/users" className="btn btn-secondary">
+                Batal
+              </Link>
+            </div>
           </form>
         </div>
       </div>

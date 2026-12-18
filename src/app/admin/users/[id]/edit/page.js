@@ -34,7 +34,10 @@ export default function AdminUsersEditPage() {
     e.preventDefault();
     setErrorMsg("");
 
-    if (!name.trim() || !email.trim()) {
+    const cleanName = name.trim();
+    const cleanEmail = email.trim();
+
+    if (!cleanName || !cleanEmail) {
       setErrorMsg("Nama dan email wajib diisi.");
       return;
     }
@@ -51,11 +54,11 @@ export default function AdminUsersEditPage() {
     }
 
     const current = loadSiteData();
-    const usersList = current.users || [];
+    const usersList = Array.isArray(current.users) ? current.users : [];
     const emailTaken = usersList.some(
       (u) =>
         Number(u.id) !== userId &&
-        (u.email || "").toLowerCase() === email.trim().toLowerCase()
+        (u.email || "").toLowerCase() === cleanEmail.toLowerCase()
     );
     if (emailTaken) {
       setErrorMsg("Email sudah digunakan oleh user lain.");
@@ -66,16 +69,44 @@ export default function AdminUsersEditPage() {
       if (Number(u.id) !== userId) return u;
       return {
         ...u,
-        name: name.trim(),
-        email: email.trim(),
+        name: cleanName,
+        email: cleanEmail,
         ...(password ? { password } : {}),
       };
     });
 
-    saveSiteData({
+    const ok = saveSiteData({
       ...current,
       users: updatedUsers,
     });
+
+    if (!ok) {
+      setErrorMsg(
+        "Gagal menyimpan perubahan user. Kemungkinan kuota localStorage browser sudah penuh."
+      );
+      return;
+    }
+
+    try {
+      const sessionRaw = window.localStorage.getItem(
+        "ptvisaindo_admin_session"
+      );
+      if (sessionRaw) {
+        const session = JSON.parse(sessionRaw);
+        if (Number(session.id) === userId) {
+          window.localStorage.setItem(
+            "ptvisaindo_admin_session",
+            JSON.stringify({
+              ...session,
+              name: cleanName,
+              email: cleanEmail,
+            })
+          );
+        }
+      }
+    } catch {
+      // Abaikan jika sesi tidak valid
+    }
 
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {
@@ -176,9 +207,14 @@ export default function AdminUsersEditPage() {
               </div>
             </div>
 
-            <button type="submit" className="btn btn-primary">
-              <i className="bi bi-check-lg me-1" /> Simpan Perubahan
-            </button>
+            <div className="d-flex gap-2">
+              <button type="submit" className="btn btn-primary">
+                <i className="bi bi-check-lg me-1" /> Simpan Perubahan
+              </button>
+              <Link href="/admin/users" className="btn btn-secondary">
+                Batal
+              </Link>
+            </div>
           </form>
         </div>
       </div>

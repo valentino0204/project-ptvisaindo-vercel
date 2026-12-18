@@ -2,19 +2,45 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { DEFAULT_SITE_DATA, loadSiteData, saveSiteData } from "@/data/siteStore";
+import {
+  DEFAULT_SITE_DATA,
+  loadSiteData,
+  saveSiteData,
+} from "@/data/siteStore";
 
 const DEFAULT_HERO_VIDEO = "/videos/coal-barge-bg-2.mp4";
 
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export default function AdminServicesIndexPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
-  const [formSettings, setFormSettings] = useState({});
+  const [formSettings, setFormSettings] = useState(DEFAULT_SITE_DATA.settings);
   const [activeTab, setActiveTab] = useState("tab-hero");
 
   useEffect(() => {
-    const loaded = loadSiteData();
-    setData(loaded);
-    setFormSettings(loaded.settings || {});
+    const syncData = () => {
+      const loaded = loadSiteData();
+      setData(loaded);
+      setFormSettings({
+        ...DEFAULT_SITE_DATA.settings,
+        ...(loaded.settings || {}),
+      });
+    };
+
+    syncData();
+    window.addEventListener("ptvisaindo:data-updated", syncData);
+    window.addEventListener("storage", syncData);
+    return () => {
+      window.removeEventListener("ptvisaindo:data-updated", syncData);
+      window.removeEventListener("storage", syncData);
+    };
   }, []);
 
   const val = (key, fallback = "") =>
@@ -26,22 +52,27 @@ export default function AdminServicesIndexPage() {
 
   function handleDeleteService(id) {
     if (!window.confirm("Yakin ingin menghapus layanan ini?")) return;
-    const nextServices = (data.services || []).filter((s) => s.id !== id);
-    const updated = { ...data, services: nextServices };
-    saveSiteData(updated);
-    setData(updated);
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Layanan berhasil dihapus.",
-      })
-    );
+    const latest = loadSiteData();
+    const nextServices = (latest.services || []).filter((s) => s.id !== id);
+    const updated = { ...latest, services: nextServices };
+
+    if (saveSiteData(updated)) {
+      setData(updated);
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "Layanan berhasil dihapus.",
+        })
+      );
+    }
   }
 
   function handleHeroVideoUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      alert("Ukuran video untuk penyimpanan browser maksimal 5 MB.");
+    if (file.size > 3 * 1024 * 1024) {
+      alert(
+        "Ukuran video untuk penyimpanan browser maksimal 3 MB. Untuk video HD, letakkan file di /public/videos/."
+      );
       return;
     }
     const reader = new FileReader();
@@ -55,34 +86,50 @@ export default function AdminServicesIndexPage() {
 
   function handleResetHeroVideo() {
     if (!window.confirm("Kembalikan video background ke video bawaan?")) return;
-    setField("services_hero_video", DEFAULT_HERO_VIDEO);
-    const updated = {
-      ...data,
-      settings: {
-        ...data.settings,
-        services_hero_video: DEFAULT_HERO_VIDEO,
-      },
+    const latest = loadSiteData();
+    const updatedSettings = {
+      ...DEFAULT_SITE_DATA.settings,
+      ...(latest.settings || {}),
+      services_hero_video: DEFAULT_HERO_VIDEO,
     };
-    saveSiteData(updated);
-    setData(updated);
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Video background dikembalikan ke video bawaan.",
-      })
-    );
+    const updated = {
+      ...latest,
+      settings: updatedSettings,
+    };
+
+    if (saveSiteData(updated)) {
+      setData(updated);
+      setFormSettings(updatedSettings);
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "Video background dikembalikan ke video bawaan.",
+        })
+      );
+    }
   }
 
   function handleSavePageContent(e) {
     e.preventDefault();
-    const updated = {
-      ...data,
-      settings: {
-        ...data.settings,
-        ...formSettings,
-      },
+    const latest = loadSiteData();
+    const updatedSettings = {
+      ...DEFAULT_SITE_DATA.settings,
+      ...(latest.settings || {}),
+      ...formSettings,
     };
-    saveSiteData(updated);
+    const updated = {
+      ...latest,
+      settings: updatedSettings,
+    };
+
+    if (!saveSiteData(updated)) {
+      alert(
+        "Gagal menyimpan pengaturan. Kemungkinan ukuran video melebihi batas localStorage browser."
+      );
+      return;
+    }
+
     setData(updated);
+    setFormSettings(updatedSettings);
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {
         detail: "Semua konten & video halaman Layanan berhasil disimpan.",
@@ -109,8 +156,8 @@ export default function AdminServicesIndexPage() {
               (s, idx) => `
               <tr>
                 <td style="text-align:center;">${idx + 1}</td>
-                <td><strong>${s.title || ""}</strong></td>
-                <td>${s.description || ""}</td>
+                <td><strong>${escapeHtml(s.title)}</strong></td>
+                <td>${escapeHtml(s.description)}</td>
                 <td style="text-align:center;">${s.sort_order ?? 0}</td>
                 <td style="text-align:center;">${
                   s.is_active !== false ? "Aktif" : "Nonaktif"
@@ -374,7 +421,7 @@ export default function AdminServicesIndexPage() {
                   </div>
                   <div className="col-md-8">
                     <label htmlFor="hero_video" className="form-label">
-                      Ganti Video Background Hero (MP4 / WebM)
+                      Ganti Video Background Hero (MP4 / WebM maks. 3 MB)
                     </label>
                     <input
                       type="file"

@@ -6,12 +6,13 @@ import { useRouter } from "next/navigation";
 import { loadSiteData, saveSiteData } from "@/data/siteStore";
 
 function toSlug(text) {
-  return (text || "")
+  return String(text || "")
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9\s-]/g, "")
     .replace(/\s+/g, "-")
-    .replace(/-+/g, "-");
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
 }
 
 export default function AdminSettingsPageCreate() {
@@ -43,20 +44,21 @@ export default function AdminSettingsPageCreate() {
 
   function handleSubmit(e) {
     e.preventDefault();
-    if (!title.trim() || !content.trim()) return;
+    const cleanTitle = title.trim();
+    const cleanContent = content.trim();
+    if (!cleanTitle || !cleanContent) return;
 
-    const finalSlug = toSlug(slug || title) || `halaman-${Date.now()}`;
+    const finalSlug = toSlug(slug || cleanTitle) || `halaman-${Date.now()}`;
     const current = loadSiteData();
-    const existingPages = current.customPages || [];
+    const existingPages = Array.isArray(current.customPages)
+      ? current.customPages
+      : [];
     const nextPageId =
-      existingPages.reduce(
-        (max, p) => Math.max(max, Number(p.id) || 0),
-        0
-      ) + 1;
+      existingPages.reduce((max, p) => Math.max(max, Number(p.id) || 0), 0) + 1;
 
     const newPage = {
       id: nextPageId,
-      title: title.trim(),
+      title: cleanTitle,
       slug: finalSlug,
       eyebrow: eyebrow.trim(),
       subtitle: subtitle.trim(),
@@ -65,21 +67,18 @@ export default function AdminSettingsPageCreate() {
       is_active: isActive,
     };
 
-    let nextMenus = current.navMenus || [];
+    let nextMenus = Array.isArray(current.navMenus) ? current.navMenus : [];
     if (addToNavbar) {
       const targetUrl = `/halaman/${finalSlug}`;
       const alreadyExists = nextMenus.some((m) => m.url === targetUrl);
       if (!alreadyExists) {
         const nextMenuId =
-          nextMenus.reduce(
-            (max, m) => Math.max(max, Number(m.id) || 0),
-            0
-          ) + 1;
+          nextMenus.reduce((max, m) => Math.max(max, Number(m.id) || 0), 0) + 1;
         nextMenus = [
           ...nextMenus,
           {
             id: nextMenuId,
-            label: title.trim(),
+            label: cleanTitle,
             url: targetUrl,
             sort_order: nextMenus.length + 1,
             is_button: false,
@@ -89,11 +88,18 @@ export default function AdminSettingsPageCreate() {
       }
     }
 
-    saveSiteData({
+    const ok = saveSiteData({
       ...current,
       customPages: [...existingPages, newPage],
       navMenus: nextMenus,
     });
+
+    if (!ok) {
+      alert(
+        "Gagal menyimpan halaman baru. Kemungkinan ukuran gambar melebihi batas localStorage browser."
+      );
+      return;
+    }
 
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {
@@ -159,7 +165,26 @@ export default function AdminSettingsPageCreate() {
                 />
               </div>
               <div className="col-12">
-                <label className="form-label">Gambar Banner (Opsional)</label>
+                <label className="form-label d-block">
+                  Gambar Banner (Opsional — maks. 2 MB)
+                </label>
+                {bannerImage && (
+                  <div className="mb-2 d-flex align-items-start gap-2">
+                    <img
+                      src={bannerImage}
+                      alt="Preview Banner"
+                      className="img-thumbnail"
+                      style={{ width: 180, height: 100, objectFit: "cover" }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-danger"
+                      onClick={() => setBannerImage("")}
+                    >
+                      Hapus Banner
+                    </button>
+                  </div>
+                )}
                 <input
                   type="file"
                   accept="image/*"
@@ -212,10 +237,13 @@ export default function AdminSettingsPageCreate() {
               </div>
             </div>
 
-            <div className="mt-4 pt-3 border-top">
+            <div className="mt-4 pt-3 border-top d-flex gap-2">
               <button type="submit" className="btn btn-primary">
                 Simpan Halaman
               </button>
+              <Link href="/admin/settings" className="btn btn-secondary">
+                Batal
+              </Link>
             </div>
           </form>
         </div>

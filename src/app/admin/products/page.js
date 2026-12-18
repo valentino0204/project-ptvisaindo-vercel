@@ -2,18 +2,35 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { DEFAULT_SITE_DATA, loadSiteData, saveSiteData } from "@/data/siteStore";
+import {
+  DEFAULT_SITE_DATA,
+  loadSiteData,
+  saveSiteData,
+} from "@/data/siteStore";
 
 const DEFAULT_BANNER_MEDIA = "/images/tongkang-1.jpg";
 
 export default function AdminProductsIndexPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
-  const [formSettings, setFormSettings] = useState({});
+  const [formSettings, setFormSettings] = useState(DEFAULT_SITE_DATA.settings);
 
   useEffect(() => {
-    const loaded = loadSiteData();
-    setData(loaded);
-    setFormSettings(loaded.settings || {});
+    const syncData = () => {
+      const loaded = loadSiteData();
+      setData(loaded);
+      setFormSettings({
+        ...DEFAULT_SITE_DATA.settings,
+        ...(loaded.settings || {}),
+      });
+    };
+
+    syncData();
+    window.addEventListener("ptvisaindo:data-updated", syncData);
+    window.addEventListener("storage", syncData);
+    return () => {
+      window.removeEventListener("ptvisaindo:data-updated", syncData);
+      window.removeEventListener("storage", syncData);
+    };
   }, []);
 
   const val = (key, fallback = "") =>
@@ -25,30 +42,35 @@ export default function AdminProductsIndexPage() {
 
   function handleDeleteProduct(id) {
     if (!window.confirm("Yakin ingin menghapus produk ini?")) return;
-    const nextProducts = (data.products || []).filter((p) => p.id !== id);
-    const updated = { ...data, products: nextProducts };
-    saveSiteData(updated);
-    setData(updated);
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Produk berhasil dihapus.",
-      })
-    );
+    const latest = loadSiteData();
+    const nextProducts = (latest.products || []).filter((p) => p.id !== id);
+    const updated = { ...latest, products: nextProducts };
+
+    if (saveSiteData(updated)) {
+      setData(updated);
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "Produk berhasil dihapus.",
+        })
+      );
+    }
   }
 
   function handleBannerMediaUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
+
     const isVid = file.type.startsWith("video/");
-    const maxBytes = isVid ? 5 * 1024 * 1024 : 2 * 1024 * 1024;
+    const maxBytes = isVid ? 3 * 1024 * 1024 : 2 * 1024 * 1024;
     if (file.size > maxBytes) {
       alert(
-        `Ukuran file maksimal ${
-          isVid ? "5 MB (video)" : "2 MB (gambar)"
-        } untuk penyimpanan browser.`
+        isVid
+          ? "Ukuran video maksimal 3 MB untuk penyimpanan browser. Untuk video HD, letakkan file di /public/videos/."
+          : "Ukuran gambar maksimal 2 MB."
       );
       return;
     }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
@@ -64,35 +86,51 @@ export default function AdminProductsIndexPage() {
 
   function handleResetBanner() {
     if (!window.confirm("Kembalikan banner ke gambar bawaan?")) return;
-    const updated = {
-      ...data,
-      settings: {
-        ...data.settings,
-        product_banner_image: DEFAULT_BANNER_MEDIA,
-        product_banner_type: "image",
-      },
+    const latest = loadSiteData();
+    const updatedSettings = {
+      ...DEFAULT_SITE_DATA.settings,
+      ...(latest.settings || {}),
+      product_banner_image: DEFAULT_BANNER_MEDIA,
+      product_banner_type: "image",
     };
-    saveSiteData(updated);
-    setData(updated);
-    setFormSettings(updated.settings);
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Banner produk dikembalikan ke gambar bawaan.",
-      })
-    );
+    const updated = {
+      ...latest,
+      settings: updatedSettings,
+    };
+
+    if (saveSiteData(updated)) {
+      setData(updated);
+      setFormSettings(updatedSettings);
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "Banner produk dikembalikan ke gambar bawaan.",
+        })
+      );
+    }
   }
 
   function handleSavePageContent(e) {
     e.preventDefault();
-    const updated = {
-      ...data,
-      settings: {
-        ...data.settings,
-        ...formSettings,
-      },
+    const latest = loadSiteData();
+    const updatedSettings = {
+      ...DEFAULT_SITE_DATA.settings,
+      ...(latest.settings || {}),
+      ...formSettings,
     };
-    saveSiteData(updated);
+    const updated = {
+      ...latest,
+      settings: updatedSettings,
+    };
+
+    if (!saveSiteData(updated)) {
+      alert(
+        "Gagal menyimpan pengaturan. Kemungkinan ukuran gambar/video melebihi batas localStorage browser."
+      );
+      return;
+    }
+
     setData(updated);
+    setFormSettings(updatedSettings);
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {
         detail: "Pengaturan halaman produk berhasil disimpan.",
@@ -107,7 +145,10 @@ export default function AdminProductsIndexPage() {
   const bannerMedia = val("product_banner_image", DEFAULT_BANNER_MEDIA);
   const bannerType =
     val("product_banner_type") ||
-    (/\.(mp4|webm|mov)$/i.test(bannerMedia) ? "video" : "image");
+    (/\.(mp4|webm|mov)$/i.test(bannerMedia) ||
+    bannerMedia.startsWith("data:video/")
+      ? "video"
+      : "image");
 
   const isCustomBanner =
     bannerMedia !== DEFAULT_BANNER_MEDIA &&
@@ -282,7 +323,8 @@ export default function AdminProductsIndexPage() {
               </div>
               <div className="col-md-8">
                 <label htmlFor="banner_media" className="form-label">
-                  Ganti Background Banner (Gambar JPG/PNG/WebP atau Video MP4/WebM)
+                  Ganti Background Banner (Gambar JPG/PNG/WebP maks. 2 MB atau
+                  Video MP4/WebM maks. 3 MB)
                 </label>
                 <input
                   type="file"

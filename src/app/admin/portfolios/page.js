@@ -2,16 +2,33 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { DEFAULT_SITE_DATA, loadSiteData, saveSiteData } from "@/data/siteStore";
+import {
+  DEFAULT_SITE_DATA,
+  loadSiteData,
+  saveSiteData,
+} from "@/data/siteStore";
 
 export default function AdminPortfoliosIndexPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
-  const [formSettings, setFormSettings] = useState({});
+  const [formSettings, setFormSettings] = useState(DEFAULT_SITE_DATA.settings);
 
   useEffect(() => {
-    const loaded = loadSiteData();
-    setData(loaded);
-    setFormSettings(loaded.settings || {});
+    const syncData = () => {
+      const loaded = loadSiteData();
+      setData(loaded);
+      setFormSettings({
+        ...DEFAULT_SITE_DATA.settings,
+        ...(loaded.settings || {}),
+      });
+    };
+
+    syncData();
+    window.addEventListener("ptvisaindo:data-updated", syncData);
+    window.addEventListener("storage", syncData);
+    return () => {
+      window.removeEventListener("ptvisaindo:data-updated", syncData);
+      window.removeEventListener("storage", syncData);
+    };
   }, []);
 
   const val = (key, fallback = "") =>
@@ -23,28 +40,42 @@ export default function AdminPortfoliosIndexPage() {
 
   function handleDeletePortfolio(id) {
     if (!window.confirm("Yakin ingin menghapus data portofolio ini?")) return;
-    const nextPortfolios = (data.portfolios || []).filter((p) => p.id !== id);
-    const updated = { ...data, portfolios: nextPortfolios };
-    saveSiteData(updated);
-    setData(updated);
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Data portofolio berhasil dihapus.",
-      })
-    );
+    const latest = loadSiteData();
+    const nextPortfolios = (latest.portfolios || []).filter((p) => p.id !== id);
+    const updated = { ...latest, portfolios: nextPortfolios };
+
+    if (saveSiteData(updated)) {
+      setData(updated);
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "Data portofolio berhasil dihapus.",
+        })
+      );
+    }
   }
 
   function handleSavePageContent(e) {
     e.preventDefault();
-    const updated = {
-      ...data,
-      settings: {
-        ...data.settings,
-        ...formSettings,
-      },
+    const latest = loadSiteData();
+    const updatedSettings = {
+      ...DEFAULT_SITE_DATA.settings,
+      ...(latest.settings || {}),
+      ...formSettings,
     };
-    saveSiteData(updated);
+    const updated = {
+      ...latest,
+      settings: updatedSettings,
+    };
+
+    if (!saveSiteData(updated)) {
+      alert(
+        "Gagal menyimpan pengaturan. Kemungkinan kuota localStorage browser sudah penuh."
+      );
+      return;
+    }
+
     setData(updated);
+    setFormSettings(updatedSettings);
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {
         detail: "Pengaturan halaman Portofolio berhasil disimpan.",

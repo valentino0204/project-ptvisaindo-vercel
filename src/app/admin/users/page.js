@@ -26,9 +26,19 @@ export default function AdminUsersIndexPage() {
   const [currentUser, setCurrentUser] = useState(null);
 
   useEffect(() => {
-    const loaded = loadSiteData();
-    setData(loaded);
-    setCurrentUser(getCurrentUser(loaded));
+    const syncData = () => {
+      const loaded = loadSiteData();
+      setData(loaded);
+      setCurrentUser(getCurrentUser(loaded));
+    };
+
+    syncData();
+    window.addEventListener("ptvisaindo:data-updated", syncData);
+    window.addEventListener("storage", syncData);
+    return () => {
+      window.removeEventListener("ptvisaindo:data-updated", syncData);
+      window.removeEventListener("storage", syncData);
+    };
   }, []);
 
   function handleDeleteUser(id) {
@@ -38,13 +48,20 @@ export default function AdminUsersIndexPage() {
     }
     if (!window.confirm("Yakin ingin menghapus user ini?")) return;
 
-    const nextUsers = (data.users || []).filter(
+    const latest = loadSiteData();
+    const nextUsers = (Array.isArray(latest.users) ? latest.users : []).filter(
       (u) => Number(u.id) !== Number(id)
     );
-    const updated = { ...data, users: nextUsers };
-    saveSiteData(updated);
-    setData(updated);
+    const updated = { ...latest, users: nextUsers };
 
+    if (!saveSiteData(updated)) {
+      alert(
+        "Gagal menghapus user. Kemungkinan kuota localStorage browser sudah penuh."
+      );
+      return;
+    }
+
+    setData(updated);
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {
         detail: "User berhasil dihapus.",
@@ -52,7 +69,7 @@ export default function AdminUsersIndexPage() {
     );
   }
 
-  const users = data.users || [];
+  const users = Array.isArray(data.users) ? data.users : [];
 
   return (
     <div>

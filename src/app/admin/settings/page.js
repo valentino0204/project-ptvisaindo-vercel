@@ -2,11 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { DEFAULT_SITE_DATA, loadSiteData, saveSiteData } from "@/data/siteStore";
+import {
+  DEFAULT_SITE_DATA,
+  loadSiteData,
+  saveSiteData,
+} from "@/data/siteStore";
 
 export default function AdminSettingsIndexPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
-  const [formSettings, setFormSettings] = useState({});
+  const [formSettings, setFormSettings] = useState(DEFAULT_SITE_DATA.settings);
   const [menus, setMenus] = useState([]);
 
   const [newLabel, setNewLabel] = useState("");
@@ -16,14 +20,27 @@ export default function AdminSettingsIndexPage() {
   const [newIsActive, setNewIsActive] = useState(true);
 
   useEffect(() => {
-    const loaded = loadSiteData();
-    setData(loaded);
-    setFormSettings(loaded.settings || {});
-    const sortedMenus = [...(loaded.navMenus || [])].sort(
-      (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
-    );
-    setMenus(sortedMenus);
-    setNewOrder(sortedMenus.length + 1);
+    const syncData = () => {
+      const loaded = loadSiteData();
+      setData(loaded);
+      setFormSettings({
+        ...DEFAULT_SITE_DATA.settings,
+        ...(loaded.settings || {}),
+      });
+      const sortedMenus = [...(loaded.navMenus || [])].sort(
+        (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
+      );
+      setMenus(sortedMenus);
+      setNewOrder(sortedMenus.length + 1);
+    };
+
+    syncData();
+    window.addEventListener("ptvisaindo:data-updated", syncData);
+    window.addEventListener("storage", syncData);
+    return () => {
+      window.removeEventListener("ptvisaindo:data-updated", syncData);
+      window.removeEventListener("storage", syncData);
+    };
   }, []);
 
   const val = (key, fallback = "") =>
@@ -53,27 +70,34 @@ export default function AdminSettingsIndexPage() {
     e.preventDefault();
     if (!newLabel.trim() || !newUrl.trim()) return;
 
+    const latest = loadSiteData();
+    const existingMenus = Array.isArray(latest.navMenus) ? latest.navMenus : [];
     const nextId =
-      menus.reduce((max, m) => Math.max(max, Number(m.id) || 0), 0) + 1;
+      existingMenus.reduce((max, m) => Math.max(max, Number(m.id) || 0), 0) + 1;
 
     const added = {
       id: nextId,
       label: newLabel.trim(),
       url: newUrl.trim(),
-      sort_order: Number(newOrder) || 0,
+      sort_order: Math.max(0, Number(newOrder) || 0),
       is_button: newIsButton,
       is_active: newIsActive,
     };
 
-    const nextMenus = [...menus, added].sort(
+    const nextMenus = [...existingMenus, added].sort(
       (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
     );
+    const updated = { ...latest, navMenus: nextMenus };
+
+    if (!saveSiteData(updated)) {
+      alert(
+        "Gagal menambah menu. Kemungkinan kuota localStorage browser sudah penuh."
+      );
+      return;
+    }
+
     setMenus(nextMenus);
-
-    const updated = { ...data, navMenus: nextMenus };
-    saveSiteData(updated);
     setData(updated);
-
     setNewLabel("");
     setNewUrl("");
     setNewOrder(nextMenus.length + 1);
@@ -94,17 +118,30 @@ export default function AdminSettingsIndexPage() {
   }
 
   function handleSaveMenuRow(id) {
+    const latest = loadSiteData();
     const sorted = [...menus]
       .map((m) =>
-        m.id === id ? { ...m, sort_order: Number(m.sort_order) || 0 } : m
+        m.id === id
+          ? {
+              ...m,
+              label: (m.label || "").trim(),
+              url: (m.url || "").trim(),
+              sort_order: Math.max(0, Number(m.sort_order) || 0),
+            }
+          : m
       )
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
-    setMenus(sorted);
-    const updated = { ...data, navMenus: sorted };
-    saveSiteData(updated);
-    setData(updated);
+    const updated = { ...latest, navMenus: sorted };
+    if (!saveSiteData(updated)) {
+      alert(
+        "Gagal menyimpan perubahan menu. Kemungkinan kuota localStorage browser sudah penuh."
+      );
+      return;
+    }
 
+    setMenus(sorted);
+    setData(updated);
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {
         detail: "Perubahan menu berhasil disimpan.",
@@ -114,46 +151,69 @@ export default function AdminSettingsIndexPage() {
 
   function handleDeleteMenu(id) {
     if (!window.confirm("Hapus menu ini?")) return;
-    const filtered = menus.filter((m) => m.id !== id);
-    setMenus(filtered);
-    const updated = { ...data, navMenus: filtered };
-    saveSiteData(updated);
-    setData(updated);
+    const latest = loadSiteData();
+    const filtered = (latest.navMenus || []).filter((m) => m.id !== id);
+    const updated = { ...latest, navMenus: filtered };
 
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Menu navigasi berhasil dihapus.",
-      })
-    );
+    if (saveSiteData(updated)) {
+      setMenus(filtered);
+      setData(updated);
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "Menu navigasi berhasil dihapus.",
+        })
+      );
+    }
   }
 
   function handleDeleteCustomPage(id) {
     if (!window.confirm("Hapus halaman ini?")) return;
-    const nextPages = (data.customPages || []).filter((p) => p.id !== id);
-    const updated = { ...data, customPages: nextPages };
-    saveSiteData(updated);
-    setData(updated);
+    const latest = loadSiteData();
+    const nextPages = (latest.customPages || []).filter((p) => p.id !== id);
+    const updated = { ...latest, customPages: nextPages };
 
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Halaman tambahan berhasil dihapus.",
-      })
-    );
+    if (saveSiteData(updated)) {
+      setData(updated);
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "Halaman tambahan berhasil dihapus.",
+        })
+      );
+    }
   }
 
   function handleSaveFooter(e) {
     e.preventDefault();
-    const updated = {
-      ...data,
-      navMenus: menus,
-      settings: {
-        ...data.settings,
-        ...formSettings,
-      },
-    };
-    saveSiteData(updated);
-    setData(updated);
+    const latest = loadSiteData();
+    const brandName = (
+      formSettings.site_brand_name ||
+      formSettings.site_name ||
+      "PT VISA INDO"
+    ).trim();
 
+    const updatedSettings = {
+      ...DEFAULT_SITE_DATA.settings,
+      ...(latest.settings || {}),
+      ...formSettings,
+      site_brand_name: brandName,
+      site_name: brandName,
+    };
+
+    const updated = {
+      ...latest,
+      navMenus: menus,
+      settings: updatedSettings,
+    };
+
+    if (!saveSiteData(updated)) {
+      alert(
+        "Gagal menyimpan pengaturan. Kemungkinan ukuran logo melebihi batas localStorage browser."
+      );
+      return;
+    }
+
+    setData(updated);
+    setFormSettings(updatedSettings);
     window.dispatchEvent(
       new CustomEvent("ptvisaindo:flash-success", {
         detail: "Pengaturan logo & footer berhasil disimpan.",
@@ -174,7 +234,10 @@ export default function AdminSettingsIndexPage() {
           </p>
         </div>
         <div className="d-flex gap-2">
-          <Link href="/admin/settings/edit" className="btn btn-outline-secondary btn-sm">
+          <Link
+            href="/admin/settings/edit"
+            className="btn btn-outline-secondary btn-sm"
+          >
             <i className="bi bi-sliders me-1" /> Edit Ringkas
           </Link>
           <Link href="/admin/settings/pages/create" className="btn btn-primary">
@@ -430,7 +493,7 @@ export default function AdminSettingsIndexPage() {
                       <a
                         href={`/halaman/${page.slug}`}
                         target="_blank"
-                        rel="noopener"
+                        rel="noopener noreferrer"
                         className="btn btn-sm btn-outline-secondary me-1"
                         title="Lihat"
                       >

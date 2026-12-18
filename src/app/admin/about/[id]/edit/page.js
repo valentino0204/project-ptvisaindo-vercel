@@ -3,7 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { loadSiteData, saveSiteData } from "@/data/siteStore";
+import {
+  DEFAULT_SITE_DATA,
+  loadSiteData,
+  saveSiteData,
+} from "@/data/siteStore";
 
 export default function AdminAboutEditPage() {
   const router = useRouter();
@@ -13,13 +17,13 @@ export default function AdminAboutEditPage() {
 
   useEffect(() => {
     const data = loadSiteData();
-    setTitle(data.settings?.about_title || data.settings?.about_header_title || "");
-    setDescription(
-      data.settings?.about_description ||
-        data.settings?.about_header_description ||
-        ""
-    );
-    setCurrentImg(data.settings?.about_image || "");
+    const settings = {
+      ...DEFAULT_SITE_DATA.settings,
+      ...(data.settings || {}),
+    };
+    setTitle(settings.about_header_title || "");
+    setDescription(settings.about_header_description || "");
+    setCurrentImg(settings.about_image || "");
   }, []);
 
   function handleFileChange(e) {
@@ -46,19 +50,23 @@ export default function AdminAboutEditPage() {
     const updated = {
       ...current,
       settings: {
-        ...current.settings,
-        about_title: title.trim(),
-        about_description: description.trim(),
+        ...DEFAULT_SITE_DATA.settings,
+        ...(current.settings || {}),
+        about_header_title: title.trim(),
+        about_header_description: description.trim(),
         about_image: currentImg,
       },
     };
-    saveSiteData(updated);
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Konten Tentang Kami berhasil diperbarui.",
-      })
-    );
-    router.push("/admin/about");
+
+    const ok = saveSiteData(updated);
+    if (ok) {
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "Konten Tentang Kami berhasil diperbarui.",
+        })
+      );
+      router.push("/admin/about");
+    }
   }
 
   return (
@@ -67,7 +75,7 @@ export default function AdminAboutEditPage() {
         <div>
           <h3 className="mb-1">Edit Konten Tentang Kami</h3>
           <p className="text-muted mb-0">
-            Perbarui data halaman Tentang Kami PT Visa Indo
+            Perbarui header dan gambar halaman Tentang Kami PT Visa Indo
           </p>
         </div>
         <Link href="/admin/about" className="btn btn-outline-secondary">
@@ -79,12 +87,12 @@ export default function AdminAboutEditPage() {
         <div className="card-body">
           <form onSubmit={handleSubmit}>
             <div className="mb-3">
-              <label htmlFor="title" className="form-label">
-                Judul Bagian
+              <label htmlFor="about_header_title" className="form-label">
+                Judul Utama
               </label>
               <input
                 type="text"
-                id="title"
+                id="about_header_title"
                 className="form-control"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -93,11 +101,11 @@ export default function AdminAboutEditPage() {
             </div>
 
             <div className="mb-3">
-              <label htmlFor="description" className="form-label">
-                Deskripsi
+              <label htmlFor="about_header_description" className="form-label">
+                Deskripsi Header
               </label>
               <textarea
-                id="description"
+                id="about_header_description"
                 rows={4}
                 className="form-control"
                 value={description}
