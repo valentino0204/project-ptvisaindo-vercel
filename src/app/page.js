@@ -9,16 +9,21 @@ import "swiper/css/navigation";
 import "swiper/css/pagination";
 import "swiper/css/effect-fade";
 import { DEFAULT_SITE_DATA, loadSiteData } from "@/data/siteStore";
+import Coal3DSection from "@/components/Coal3DSection";
 
 export default function HomePage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
   const servicesVideoRef = useRef(null);
 
   useEffect(() => {
-    setData(loadSiteData());
-    const onUpdate = () => setData(loadSiteData());
-    window.addEventListener("ptvisaindo:data-updated", onUpdate);
-    return () => window.removeEventListener("ptvisaindo:data-updated", onUpdate);
+    const syncData = () => setData(loadSiteData());
+    syncData();
+    window.addEventListener("ptvisaindo:data-updated", syncData);
+    window.addEventListener("storage", syncData);
+    return () => {
+      window.removeEventListener("ptvisaindo:data-updated", syncData);
+      window.removeEventListener("storage", syncData);
+    };
   }, []);
 
   useEffect(() => {
@@ -37,7 +42,7 @@ export default function HomePage() {
     txt("home_hero_slide3", "/images/tongkang-3.jpg"),
   ].map((url) => ({
     url,
-    isVideo: /\.(mp4|webm|mov)$/i.test(url),
+    isVideo: /\.(mp4|webm|mov)$/i.test(url) || url.startsWith("data:video/"),
   }));
 
   const homeServices = (data.services || [])
@@ -482,6 +487,9 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* AI COAL 3D CONVERTER SECTION */}
+      <Coal3DSection />
 
       {/* CALL TO ACTION SECTION */}
       <section className="section-padding">

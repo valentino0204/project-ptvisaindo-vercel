@@ -11,10 +11,14 @@ export default function CustomSlugPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
 
   useEffect(() => {
-    setData(loadSiteData());
-    const onUpdate = () => setData(loadSiteData());
-    window.addEventListener("ptvisaindo:data-updated", onUpdate);
-    return () => window.removeEventListener("ptvisaindo:data-updated", onUpdate);
+    const syncData = () => setData(loadSiteData());
+    syncData();
+    window.addEventListener("ptvisaindo:data-updated", syncData);
+    window.addEventListener("storage", syncData);
+    return () => {
+      window.removeEventListener("ptvisaindo:data-updated", syncData);
+      window.removeEventListener("storage", syncData);
+    };
   }, []);
 
   const page = (data.customPages || []).find(

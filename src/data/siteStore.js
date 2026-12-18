@@ -1,16 +1,76 @@
 import { companyConfig } from "./company";
 
+const PLACEHOLDER_ADDRESS_PATTERN = /alamat lengkap/i;
+const PLACEHOLDER_WA_NUMBERS = new Set(["628123456789", "+628123456789"]);
+
+function isValidBranchAddress(address) {
+  return (
+    typeof address === "string" &&
+    address.trim().length > 0 &&
+    !PLACEHOLDER_ADDRESS_PATTERN.test(address)
+  );
+}
+
+function sanitizeWhatsapp(value) {
+  if (!value || typeof value !== "string") return "";
+  const trimmed = value.trim();
+  return PLACEHOLDER_WA_NUMBERS.has(trimmed) ? "" : trimmed;
+}
+
+const configuredBranches = Array.isArray(companyConfig.branches)
+  ? companyConfig.branches.filter(
+      (b) => b && b.isActive !== false && isValidBranchAddress(b.address)
+    )
+  : [];
+
+const defaultBranches = [
+  {
+    id: 1,
+    city: companyConfig.head_office.city,
+    display_city: companyConfig.head_office.city,
+    name: companyConfig.head_office.name,
+    address: companyConfig.head_office.address,
+    phone: companyConfig.head_office.phone_link || "",
+    phone_display: companyConfig.head_office.phone_display || "",
+    whatsapp: sanitizeWhatsapp(companyConfig.head_office.whatsapp),
+    email: companyConfig.head_office.email || "",
+    map_query: companyConfig.head_office.map_query || "",
+    is_head_office: true,
+    is_active: true,
+  },
+  ...configuredBranches.map((b, idx) => ({
+    id: idx + 2,
+    city: b.city,
+    display_city: b.city,
+    name: b.name,
+    address: b.address,
+    phone: b.phone_link || b.phone || "",
+    phone_display: b.phone_display || "",
+    whatsapp: sanitizeWhatsapp(b.whatsapp),
+    email: b.email || "",
+    map_query: b.map_query || "",
+    is_head_office: false,
+    is_active: true,
+  })),
+];
+
+const headOfficeAddress = companyConfig.head_office.address;
+const headOfficeEmail = companyConfig.head_office.email;
+const headOfficeCity = companyConfig.head_office.city;
+const headOfficeWhatsapp = sanitizeWhatsapp(companyConfig.head_office.whatsapp);
+
 export const DEFAULT_SITE_DATA = {
   settings: {
     site_logo: "/images/logo-visa.png",
-    site_brand_name: "PT VISA INDO",
+    site_brand_name: companyConfig.brand?.shortName || "PT VISA INDO",
     site_brand_sub: "",
     footer_description:
       "Perusahaan di bidang penjualan dan perdagangan batu bara dengan fokus pada komunikasi profesional dan kemitraan bisnis.",
     footer_menu_title: "Menu",
     footer_contact_title: "Kontak & Jaringan",
-    footer_address: companyConfig.head_office.address,
-    footer_email: companyConfig.head_office.email,
+    footer_address: headOfficeAddress,
+    footer_email: headOfficeEmail,
+    footer_whatsapp: headOfficeWhatsapp,
     footer_copyright: "Hak cipta dilindungi.",
 
     // ===== HOME =====
@@ -62,7 +122,7 @@ export const DEFAULT_SITE_DATA = {
     about_profile_eyebrow: "Profil Perusahaan",
     about_profile_title: "Solusi Energi yang Konsisten & Berintegritas",
     about_profile_p1:
-      "bergerak di bidang perdagangan dan distribusi batu bara untuk berbagai sektor industri dalam maupun luar negeri.",
+      "PT Visa Indo bergerak di bidang perdagangan dan distribusi batu bara untuk berbagai sektor industri dalam maupun luar negeri.",
     about_profile_p2:
       "Didukung oleh jaringan operasional di berbagai wilayah penghasil dan jalur distribusi utama, kami memastikan setiap pengiriman berjalan tepat waktu sesuai spesifikasi yang disepakati.",
 
@@ -77,7 +137,7 @@ export const DEFAULT_SITE_DATA = {
     about_feature3_icon: "bi-globe-asia-australia",
     about_feature3_title: "Jaringan Regional",
     about_feature3_desc:
-      "Kehadiran kantor pusat dan cabang di titik strategis Asia.",
+      "Kehadiran kantor pusat dan jaringan mitra di titik strategis Asia.",
     about_feature4_icon: "bi-clock-history",
     about_feature4_title: "Koordinasi Tepat Waktu",
     about_feature4_desc:
@@ -89,8 +149,11 @@ export const DEFAULT_SITE_DATA = {
       "Menjadi perusahaan perdagangan batu bara yang terpercaya, profesional, dan berdaya saing tinggi di tingkat nasional maupun regional melalui kemitraan bisnis yang berkelanjutan.",
     about_mission_icon: "bi-bullseye",
     about_mission_title: "Misi Kami",
-    about_mission_items:
-      "Menyediakan pasokan batu bara dengan spesifikasi yang akurat dan konsisten.\nMembangun jaringan distribusi yang luas dan responsif di wilayah operasional strategis.\nMenjalin kemitraan jangka panjang yang saling menguntungkan bersama pelanggan dan mitra usaha.",
+    about_mission_items: [
+      "Menyediakan pasokan batu bara dengan spesifikasi yang akurat dan konsisten.",
+      "Membangun jaringan distribusi yang luas dan responsif di wilayah operasional strategis.",
+      "Menjalin kemitraan jangka panjang yang saling menguntungkan bersama pelanggan dan mitra usaha.",
+    ].join("\n"),
 
     about_office_eyebrow: "Jangkauan Operasional",
     about_office_title: "Kantor Pusat & Cabang",
@@ -198,16 +261,17 @@ export const DEFAULT_SITE_DATA = {
     contact_office3_title: "Ruang Pertemuan Bisnis",
     contact_office3_desc:
       "Fasilitas diskusi strategis untuk perencanaan kemitraan jangka panjang.",
-    contact_head_city: companyConfig.head_office.city,
-    contact_address: companyConfig.head_office.address,
-    contact_email: companyConfig.head_office.email,
+    contact_head_city: headOfficeCity,
+    contact_address: headOfficeAddress,
+    contact_email: headOfficeEmail,
+    contact_whatsapp: headOfficeWhatsapp,
     contact_map_embed:
       "https://www.google.com/maps?q=" +
-      encodeURIComponent(companyConfig.head_office.address) +
+      encodeURIComponent(headOfficeAddress) +
       "&output=embed",
     contact_map_link:
       "https://www.google.com/maps/search/?api=1&query=" +
-      encodeURIComponent(companyConfig.head_office.address),
+      encodeURIComponent(headOfficeAddress),
     contact_branches_bg: "/images/world-map.png",
     contact_branches_eyebrow: "Jaringan Kami",
     contact_branches_title: "Kantor Cabang",
@@ -316,78 +380,7 @@ export const DEFAULT_SITE_DATA = {
     },
   ],
 
-  branches: [
-    {
-      id: 1,
-      city: "Singapore",
-      display_city: "Singapore",
-      name: "Kantor Pusat Singapore",
-      address: companyConfig.head_office.address,
-      phone: companyConfig.head_office.phone_link,
-      phone_display: companyConfig.head_office.phone_display,
-      whatsapp: companyConfig.head_office.whatsapp,
-      email: companyConfig.head_office.email,
-      map_query: companyConfig.head_office.map_query,
-      is_head_office: true,
-      is_active: true,
-    },
-    {
-      id: 2,
-      city: "India",
-      display_city: "India",
-      name: "Kantor Cabang India",
-      address: "Alamat lengkap cabang India.",
-      phone: "",
-      phone_display: "",
-      whatsapp: "",
-      email: "",
-      map_query: "",
-      is_head_office: false,
-      is_active: true,
-    },
-    {
-      id: 3,
-      city: "Indonesia",
-      display_city: "Indonesia",
-      name: "Kantor Cabang Indonesia",
-      address: "Wisma 46-Kota BNI, Jakarta Pusat.",
-      phone: "+62212515053",
-      phone_display: "(6221) 251 5053 54",
-      whatsapp: "",
-      email: "",
-      map_query: "",
-      is_head_office: false,
-      is_active: true,
-    },
-    {
-      id: 4,
-      city: "Shanghai",
-      display_city: "Shanghai",
-      name: "Kantor Cabang Shanghai",
-      address: "Alamat lengkap cabang Shanghai.",
-      phone: "",
-      phone_display: "",
-      whatsapp: "",
-      email: "",
-      map_query: "",
-      is_head_office: false,
-      is_active: true,
-    },
-    {
-      id: 5,
-      city: "Vietnam",
-      display_city: "Vietnam",
-      name: "Kantor Cabang Vietnam",
-      address: "Alamat lengkap cabang Vietnam.",
-      phone: "",
-      phone_display: "",
-      whatsapp: "",
-      email: "",
-      map_query: "",
-      is_head_office: false,
-      is_active: true,
-    },
-  ],
+  branches: defaultBranches,
 
   users: [
     {
@@ -405,20 +398,47 @@ export const DEFAULT_SITE_DATA = {
 
 const STORAGE_KEY = "ptvisaindo_site_data_v1";
 const CURRENT_USER_KEY = "ptvisaindo_current_user_v1";
+const ANALYTICS_KEY = "ptvisaindo_analytics_v1";
+const VISITOR_KEY = "ptvisaindo_visitor_id";
 
 export function loadSiteData() {
   if (typeof window === "undefined") return DEFAULT_SITE_DATA;
+
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_SITE_DATA;
+
     const parsed = JSON.parse(raw);
+    const mergedSettings = {
+      ...DEFAULT_SITE_DATA.settings,
+      ...(parsed.settings || {}),
+      whatsapp: sanitizeWhatsapp(
+        parsed.settings?.whatsapp ?? DEFAULT_SITE_DATA.settings.whatsapp
+      ),
+      footer_whatsapp: sanitizeWhatsapp(
+        parsed.settings?.footer_whatsapp ??
+          DEFAULT_SITE_DATA.settings.footer_whatsapp
+      ),
+      contact_whatsapp: sanitizeWhatsapp(
+        parsed.settings?.contact_whatsapp ??
+          DEFAULT_SITE_DATA.settings.contact_whatsapp
+      ),
+    };
+
+    const rawBranches = Array.isArray(parsed.branches)
+      ? parsed.branches
+          .filter((b) => b && isValidBranchAddress(b.address))
+          .map((b) => ({
+            ...b,
+            whatsapp: sanitizeWhatsapp(b.whatsapp),
+          }))
+      : [];
+
     return {
       ...DEFAULT_SITE_DATA,
       ...parsed,
-      settings: {
-        ...DEFAULT_SITE_DATA.settings,
-        ...(parsed.settings || {}),
-      },
+      settings: mergedSettings,
+      branches: rawBranches.length > 0 ? rawBranches : DEFAULT_SITE_DATA.branches,
     };
   } catch {
     return DEFAULT_SITE_DATA;
@@ -427,21 +447,19 @@ export function loadSiteData() {
 
 export function saveSiteData(nextData) {
   if (typeof window === "undefined") return false;
+
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextData));
     window.dispatchEvent(new Event("ptvisaindo:data-updated"));
     return true;
   } catch (err) {
     if (err && err.name === "QuotaExceededError") {
+      const msg =
+        "Penyimpanan browser (localStorage) penuh. Kurangi ukuran gambar/video yang diunggah atau gunakan path aset di folder public/.";
       window.dispatchEvent(
-        new CustomEvent("ptvisaindo:flash-error", {
-          detail:
-            "Penyimpanan browser penuh (kuota ~5 MB terlampaui). Gunakan ukuran gambar lebih kecil atau path file di folder public/.",
-        })
+        new CustomEvent("ptvisaindo:flash-error", { detail: msg })
       );
-      alert(
-        "Penyimpanan browser (localStorage) penuh. Kurangi ukuran gambar/video yang diunggah atau gunakan path aset di folder public/."
-      );
+      window.alert(msg);
     }
     return false;
   }
@@ -454,14 +472,14 @@ export function recordPageVisit(path, pageName) {
   try {
     const today = new Date().toISOString().slice(0, 10);
     const isMobile = /Mobi|Android|iPhone/i.test(navigator.userAgent);
-    const visitorKey = "ptvisaindo_visitor_id";
-    let visitorId = window.localStorage.getItem(visitorKey);
+
+    let visitorId = window.localStorage.getItem(VISITOR_KEY);
     if (!visitorId) {
       visitorId = "v_" + Math.random().toString(36).slice(2, 11);
-      window.localStorage.setItem(visitorKey, visitorId);
+      window.localStorage.setItem(VISITOR_KEY, visitorId);
     }
 
-    const raw = window.localStorage.getItem("ptvisaindo_analytics_v1");
+    const raw = window.localStorage.getItem(ANALYTICS_KEY);
     const analytics = raw
       ? JSON.parse(raw)
       : { days: {}, pages: {}, desktop: 0, mobile: 0 };
@@ -482,32 +500,29 @@ export function recordPageVisit(path, pageName) {
     if (isMobile) analytics.mobile += 1;
     else analytics.desktop += 1;
 
-    window.localStorage.setItem(
-      "ptvisaindo_analytics_v1",
-      JSON.stringify(analytics)
-    );
+    window.localStorage.setItem(ANALYTICS_KEY, JSON.stringify(analytics));
   } catch {
     // Abaikan error storage
   }
 }
 
 export function loadAnalytics() {
-  if (typeof window === "undefined") {
-    return {
-      todayViews: 0,
-      todayVisitors: 0,
-      totalViews7d: 0,
-      chartLabels: [],
-      chartViews: [],
-      chartVisitors: [],
-      topPages: [],
-      desktop: 1,
-      mobile: 0,
-    };
-  }
+  const emptyAnalytics = {
+    todayViews: 0,
+    todayVisitors: 0,
+    totalViews7d: 0,
+    chartLabels: [],
+    chartViews: [],
+    chartVisitors: [],
+    topPages: [],
+    desktop: 1,
+    mobile: 0,
+  };
+
+  if (typeof window === "undefined") return emptyAnalytics;
 
   try {
-    const raw = window.localStorage.getItem("ptvisaindo_analytics_v1");
+    const raw = window.localStorage.getItem(ANALYTICS_KEY);
     const analytics = raw
       ? JSON.parse(raw)
       : { days: {}, pages: {}, desktop: 1, mobile: 0 };
@@ -551,17 +566,7 @@ export function loadAnalytics() {
       mobile: analytics.mobile || 0,
     };
   } catch {
-    return {
-      todayViews: 0,
-      todayVisitors: 0,
-      totalViews7d: 0,
-      chartLabels: [],
-      chartViews: [],
-      chartVisitors: [],
-      topPages: [],
-      desktop: 1,
-      mobile: 0,
-    };
+    return emptyAnalytics;
   }
 }
 

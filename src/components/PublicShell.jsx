@@ -12,6 +12,7 @@ const NAV_MENUS = [
   { label: "Tentang Kami", url: "/tentang-kami", is_button: false },
   { label: "Layanan", url: "/layanan", is_button: false },
   { label: "Product", url: "/products", is_button: false },
+  { label: "3D Product", url: "/#coal-3d", is_button: false },
   { label: "Portofolio", url: "/portofolio", is_button: false },
   { label: "Hubungi Kami", url: "/kontak", is_button: true },
 ];
@@ -43,6 +44,18 @@ export default function PublicShell({ children }) {
     setMenuOpen(false);
     AOS.refresh();
   }, [pathname]);
+
+  function handleNavClick(e, url) {
+    if (url.startsWith("/#") && pathname === "/") {
+      e.preventDefault();
+      const targetId = url.replace("/#", "");
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      setMenuOpen(false);
+    }
+  }
 
   function handleLanguageChange(newLang) {
     setLang(newLang);
@@ -145,6 +158,7 @@ export default function PublicShell({ children }) {
                     <Link
                       className={`nav-link ${isCurrent ? "active fw-semibold" : ""}`}
                       href={nav.url}
+                      onClick={(e) => handleNavClick(e, nav.url)}
                     >
                       {nav.label}
                     </Link>
@@ -184,7 +198,12 @@ export default function PublicShell({ children }) {
               <ul className="footer-links list-unstyled">
                 {NAV_MENUS.map((nav) => (
                   <li key={nav.url}>
-                    <Link href={nav.url}>{nav.label}</Link>
+                    <Link
+                      href={nav.url}
+                      onClick={(e) => handleNavClick(e, nav.url)}
+                    >
+                      {nav.label}
+                    </Link>
                   </li>
                 ))}
               </ul>

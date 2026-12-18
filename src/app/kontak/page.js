@@ -20,14 +20,17 @@ export default function ContactPage() {
   const topRightRef = useRef(null);
 
   useEffect(() => {
-    const loaded = loadSiteData();
-    setData(loaded);
-    const onUpdate = () => setData(loadSiteData());
-    window.addEventListener("ptvisaindo:data-updated", onUpdate);
-    return () => window.removeEventListener("ptvisaindo:data-updated", onUpdate);
+    const syncData = () => setData(loadSiteData());
+    syncData();
+    window.addEventListener("ptvisaindo:data-updated", syncData);
+    window.addEventListener("storage", syncData);
+    return () => {
+      window.removeEventListener("ptvisaindo:data-updated", syncData);
+      window.removeEventListener("storage", syncData);
+    };
   }, []);
 
-  const s = data.settings;
+  const s = data.settings || {};
   const txt = (key, fallback = "") =>
     s[key] !== undefined && s[key] !== "" ? s[key] : fallback;
 
@@ -49,10 +52,14 @@ export default function ContactPage() {
   );
 
   const heroMediaUrl = txt("contact_hero_media", "/images/bg-visa-batubara.png");
-  const isHeroVideo = /\.(mp4|webm|mov)$/i.test(heroMediaUrl);
+  const isHeroVideo =
+    /\.(mp4|webm|mov)$/i.test(heroMediaUrl) ||
+    heroMediaUrl.startsWith("data:video/");
   const branchesBgUrl = txt("contact_branches_bg", "/images/world-map.png");
 
-  const branches = (data.branches || []).filter((b) => b.is_active !== false);
+  const branches = (Array.isArray(data.branches) ? data.branches : []).filter(
+    (b) => b.is_active !== false
+  );
   const topBranches = branches.slice(0, 2);
   const bottomBranches = branches.slice(2);
 
@@ -165,12 +172,24 @@ export default function ContactPage() {
       target_email: targetEmail,
       message,
       is_read: false,
-      created_at: new Date().toLocaleString("id-ID"),
+      created_at: new Date().toISOString(),
     };
-    saveSiteData({
+
+    const existingMessages = Array.isArray(current.messages)
+      ? current.messages
+      : [];
+
+    const saved = saveSiteData({
       ...current,
-      messages: [newMessage, ...(current.messages || [])],
+      messages: [newMessage, ...existingMessages],
     });
+
+    if (!saved) {
+      alert(
+        "Pesan gagal disimpan ke penyimpanan browser. Kemungkinan kuota localStorage penuh."
+      );
+      return;
+    }
 
     const subject = `Permintaan Kerja Sama / Informasi Batu Bara - ${branchTarget}`;
     const bodyLines = [
@@ -592,7 +611,7 @@ export default function ContactPage() {
                   <a
                     href={mapLink}
                     target="_blank"
-                    rel="noopener"
+                    rel="noopener noreferrer"
                     className="btn btn-gold"
                   >
                     Buka Kantor Pusat di Google Maps{" "}
@@ -716,7 +735,7 @@ export default function ContactPage() {
                                 branchMapQuery
                               )}`}
                               target="_blank"
-                              rel="noopener"
+                              rel="noopener noreferrer"
                               className="fw-semibold text-decoration-none"
                             >
                               Lihat di peta{" "}
@@ -785,7 +804,7 @@ export default function ContactPage() {
                                   branchMapQuery
                                 )}`}
                                 target="_blank"
-                                rel="noopener"
+                                rel="noopener noreferrer"
                                 className="fw-semibold text-decoration-none"
                               >
                                 Lihat di peta{" "}

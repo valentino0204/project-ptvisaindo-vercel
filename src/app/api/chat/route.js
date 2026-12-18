@@ -1,60 +1,109 @@
 import { NextResponse } from "next/server";
-import { companyConfig } from "@/data/company";
+import { buildCompanyKnowledgeText } from "@/data/company";
+import { DEFAULT_SITE_DATA } from "@/data/siteStore";
 
-const branchesText = companyConfig.branches
-  .map((b) => `- ${b.name} (${b.city}): ${b.address}`)
-  .join("\n");
+const OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions";
+const DEFAULT_CHAT_MODEL = "nvidia/nemotron-3.5-super-vl:free";
+const MAX_HISTORY_MESSAGES = 10;
+const MAX_MESSAGE_LENGTH = 1500;
+const DEFAULT_MAX_TOKENS = 1500;
 
-const COMPANY_KNOWLEDGE = `
-Anda adalah Asisten AI Resmi PT VISA INDO (PT Visa Indo - Coal Trading).
-Tugas Anda menjawab pertanyaan pengunjung, calon mitra, maupun klien secara profesional, ramah, akurat, dan ringkas dalam bahasa yang digunakan pengguna (Indonesia/Inggris).
+function formatActiveList(items = [], fallbackText) {
+  const activeItems = items.filter((item) => item && item.is_active !== false);
+  if (activeItems.length === 0) return fallbackText;
 
-Profil & Kontak Resmi PT Visa Indo:
-- Nama Perusahaan: PT Visa Indo
-- Bidang Usaha: Perdagangan Batubara (Coal Trading), pasokan batubara untuk kebutuhan industri domestik maupun ekspor, serta manajemen logistik dan pengiriman tongkang (barge & vessel).
-- Kantor Pusat (${companyConfig.head_office.name}): ${companyConfig.head_office.address}
-- Telepon Kantor Pusat: ${companyConfig.head_office.phone_display}
-- Email Resmi: ${companyConfig.head_office.email}
-- WhatsApp: +${companyConfig.head_office.whatsapp}
-- Jaringan Kantor Cabang:
-${branchesText}
+  return activeItems
+    .map((item) => `- ${item.title}: ${item.description}`)
+    .join("\n");
+}
 
-Aturan Jawaban:
-- Jika pengguna menanyakan harga batubara harian terkini, jadwal kapal spesifik, atau penawaran resmi, arahkan mereka ke halaman Kontak (/kontak), email ${companyConfig.head_office.email}, atau nomor WhatsApp resmi perusahaan.
-- Jangan mengarang angka legalitas atau nomor izin tambang yang tidak tercantum.
-`;
+function buildSystemPrompt() {
+  const baseKnowledge = buildCompanyKnowledgeText();
+  const servicesText = formatActiveList(
+    DEFAULT_SITE_DATA.services,
+    "- Perdagangan batu bara dan koordinasi logistik."
+  );
+  const productsText = formatActiveList(
+    DEFAULT_SITE_DATA.products,
+    "- Sesuai spesifikasi kebutuhan mitra."
+  );
+
+  return [
+    baseKnowledge,
+    "",
+    "Layanan Utama PT Visa Indo:",
+    servicesText,
+    "",
+    "Produk & Komoditas:",
+    productsText,
+  ].join("\n");
+}
+
+function sanitizeMessages(rawMessages) {
+  if (!Array.isArray(rawMessages)) return [];
+
+  return rawMessages
+    .filter(
+      (msg) =>
+        msg &&
+        (msg.role === "user" || msg.role === "assistant") &&
+        typeof msg.content === "string" &&
+        msg.content.trim().length > 0
+    )
+    .slice(-MAX_HISTORY_MESSAGES)
+    .map((msg) => ({
+      role: msg.role,
+      content: msg.content.trim().slice(0, MAX_MESSAGE_LENGTH),
+    }));
+}
+
+function extractReplyContent(data) {
+  const content = data?.choices?.[0]?.message?.content;
+  if (typeof content === "string" && content.trim().length > 0) {
+    return content.trim();
+  }
+  return "Maaf, saya belum dapat memproses pertanyaan tersebut saat ini.";
+}
 
 export async function POST(req) {
   try {
-    const { messages } = await req.json();
-
-    if (!process.env.OPENROUTER_API_KEY) {
+    const apiKey = process.env.OPENROUTER_API_KEY;
+    if (!apiKey) {
       return NextResponse.json(
         { error: "OPENROUTER_API_KEY belum diatur di .env.local" },
         { status: 500 }
       );
     }
 
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const body = await req.json().catch(() => null);
+    const messages = sanitizeMessages(body?.messages);
+
+    if (messages.length === 0) {
+      return NextResponse.json(
+        { error: "Pesan tidak boleh kosong." },
+        { status: 400 }
+      );
+    }
+
+    const model = process.env.OPENROUTER_MODEL || DEFAULT_CHAT_MODEL;
+    const response = await fetch(OPENROUTER_CHAT_URL, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-        "HTTP-Referer": process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
+        Authorization: `Bearer ${apiKey}`,
+        "HTTP-Referer":
+          process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
         "X-Title": "PT Visa Indo AI Assistant",
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: process.env.OPENROUTER_MODEL || "nvidia/nemotron-3-ultra-550b-a55b:free",
-        messages: [
-          { role: "system", content: COMPANY_KNOWLEDGE },
-          ...(Array.isArray(messages) ? messages.slice(-10) : []),
-        ],
+        model,
+        messages: [{ role: "system", content: buildSystemPrompt() }, ...messages],
         temperature: 0.6,
-        max_tokens: 700,
+        max_tokens: DEFAULT_MAX_TOKENS,
       }),
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
       return NextResponse.json(
@@ -63,14 +112,10 @@ export async function POST(req) {
       );
     }
 
-    const reply =
-      data?.choices?.[0]?.message?.content ||
-      "Maaf, saya belum dapat memproses pertanyaan tersebut saat ini.";
-
-    return NextResponse.json({ reply });
+    return NextResponse.json({ reply: extractReplyContent(data) });
   } catch (error) {
     return NextResponse.json(
-      { error: "Terjadi kesalahan pada server AI: " + error.message },
+      { error: `Terjadi kesalahan pada server AI: ${error.message}` },
       { status: 500 }
     );
   }
