@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   DEFAULT_SITE_DATA,
   loadSiteData,
   saveSiteData,
 } from "@/data/siteStore";
-import { uploadAdminMedia } from "@/lib/uploadMedia";
+import { isVideoMediaUrl, uploadAdminMedia } from "@/lib/uploadMedia";
 
 const DEFAULT_HERO_VIDEO = "/videos/coal-barge-bg-2.mp4";
 
@@ -44,9 +44,15 @@ export default function AdminServicesIndexPage() {
   const [activeTab, setActiveTab] = useState("tab-hero");
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const isBusyRef = useRef(false);
+
+  useEffect(() => {
+    isBusyRef.current = isUploading || isSaving;
+  }, [isUploading, isSaving]);
 
   useEffect(() => {
     const syncData = () => {
+      if (isBusyRef.current) return;
       const loaded = loadSiteData();
       setData(loaded);
       setFormSettings({
@@ -96,15 +102,15 @@ export default function AdminServicesIndexPage() {
     setIsUploading(true);
     try {
       const result = await uploadAdminMedia(file, {
-        maxVideoBytes: 3 * 1024 * 1024,
+        maxVideoBytes: 25 * 1024 * 1024,
       });
       if (result.kind !== "video") {
-        throw new Error("Pilih file video (MP4 atau WebM).");
+        throw new Error("Pilih file video (MP4, WebM, atau MOV).");
       }
       setField("services_hero_video", result.url);
       emitFlash(
         "success",
-        "Video background berhasil dimuat. Klik Simpan Semua Konten untuk menerapkan."
+        "Video background berhasil diunggah. Klik Simpan Semua Konten untuk menerapkan."
       );
     } catch (err) {
       emitFlash("error", err?.message || "Gagal memproses video background.");
@@ -261,6 +267,7 @@ export default function AdminServicesIndexPage() {
   );
   const heroVideo = val("services_hero_video", DEFAULT_HERO_VIDEO);
   const isCustomVideo = heroVideo !== DEFAULT_HERO_VIDEO;
+  const heroIsPlayable = isVideoMediaUrl(heroVideo);
 
   return (
     <div>
@@ -456,34 +463,42 @@ export default function AdminServicesIndexPage() {
                 <div className="row g-3 mb-3 align-items-center">
                   <div className="col-md-4">
                     <video
-                      src={heroVideo}
+                      key={heroVideo}
+                      src={heroIsPlayable ? heroVideo : DEFAULT_HERO_VIDEO}
                       autoPlay
                       muted
                       loop
                       playsInline
+                      controls
                       className="w-100 rounded border"
                       style={{ height: 150, objectFit: "cover" }}
                     />
                   </div>
                   <div className="col-md-8">
                     <label htmlFor="hero_video" className="form-label">
-                      Ganti Video Background Hero (MP4 / WebM maks. 3 MB)
+                      Ganti Video Background Hero (MP4 / WebM / MOV maks. 25 MB)
                     </label>
                     <input
                       type="file"
                       id="hero_video"
-                      accept="video/mp4,video/webm"
+                      accept="video/mp4,video/webm,video/quicktime"
                       disabled={isUploading || isSaving}
                       className="form-control"
                       onChange={handleHeroVideoUpload}
                     />
+                    <div
+                      className="text-muted small text-truncate mt-1"
+                      title={heroVideo}
+                    >
+                      {heroVideo}
+                    </div>
                     <div className="form-text">
                       Kosongkan jika tidak ingin mengganti video saat ini. Video
                       otomatis berputar terus (autoplay &amp; loop).
                     </div>
                     {isUploading && (
                       <div className="form-text text-primary">
-                        Memproses video background...
+                        Memproses / mengunggah video background...
                       </div>
                     )}
                   </div>

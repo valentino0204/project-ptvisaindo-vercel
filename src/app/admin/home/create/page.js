@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -35,7 +35,6 @@ function getHomeCreateSnapshot() {
 
 function HomeCreateForm({ initialValues }) {
   const router = useRouter();
-  const videoRef = useRef(null);
 
   const [heroTitle, setHeroTitle] = useState(initialValues.heroTitle);
   const [heroSubtitle, setHeroSubtitle] = useState(initialValues.heroSubtitle);
@@ -55,19 +54,17 @@ function HomeCreateForm({ initialValues }) {
         maxVideoBytes: 25 * 1024 * 1024,
         maxImageWidth: 1280,
         imageQuality: 0.78,
+        preferBlobForImages: true,
       });
 
       setSlide1(result.url);
-      if (result.kind === "video") {
-        window.setTimeout(() => {
-          if (videoRef.current) videoRef.current.load();
-        }, 0);
-      }
 
       emitFlash(
         "success",
         result.kind === "video"
-          ? "Video berhasil diunggah. Klik Simpan Perubahan untuk menerapkan."
+          ? "Video berhasil diunggah ke storage. Klik Simpan Perubahan untuk menerapkan."
+          : result.uploaded
+          ? "Gambar berhasil diunggah ke storage. Klik Simpan Perubahan untuk menerapkan."
           : result.compressed
           ? "Gambar berhasil dikompresi dan siap disimpan."
           : "Gambar berhasil dimuat."
@@ -124,6 +121,7 @@ function HomeCreateForm({ initialValues }) {
       }
 
       emitFlash("success", "Konten Beranda berhasil disimpan.");
+      router.refresh();
       router.push("/admin/home");
     } finally {
       setIsSaving(false);
@@ -165,32 +163,44 @@ function HomeCreateForm({ initialValues }) {
 
           <div className="mb-3">
             <label htmlFor="slide_image" className="form-label d-block">
-              Gambar Slide 1 / Video (Opsional — gambar dikompresi, video
-              diunggah ke storage)
+              Gambar Slide 1 / Video (Opsional — diunggah ke storage)
             </label>
-            {slide1 &&
-              (isPreviewVideo ? (
-                <video
-                  ref={videoRef}
-                  src={slide1}
-                  controls
-                  muted
-                  playsInline
-                  className="rounded border mb-2 d-block"
-                  style={{ maxWidth: 280, maxHeight: 160 }}
-                />
-              ) : (
-                <img
-                  src={slide1}
-                  alt="Preview Slide 1"
-                  className="img-thumbnail mb-2 d-block"
-                  style={{ width: 220, height: 120, objectFit: "cover" }}
-                  onError={(e) => {
-                    e.currentTarget.onerror = null;
-                    e.currentTarget.src = "/images/tongkang-1.jpg";
-                  }}
-                />
-              ))}
+            {slide1 && (
+              <div className="mb-2">
+                {isPreviewVideo ? (
+                  <video
+                    key={slide1}
+                    src={slide1}
+                    autoPlay
+                    controls
+                    muted
+                    loop
+                    playsInline
+                    className="rounded border d-block"
+                    style={{ maxWidth: 280, maxHeight: 160 }}
+                  />
+                ) : (
+                  <img
+                    key={slide1}
+                    src={slide1}
+                    alt="Preview Slide 1"
+                    className="img-thumbnail d-block"
+                    style={{ width: 220, height: 120, objectFit: "cover" }}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = "/images/tongkang-1.jpg";
+                    }}
+                  />
+                )}
+                <div
+                  className="text-muted small text-truncate mt-1"
+                  style={{ maxWidth: 360 }}
+                  title={slide1}
+                >
+                  {slide1}
+                </div>
+              </div>
+            )}
             <input
               type="file"
               id="slide_image"

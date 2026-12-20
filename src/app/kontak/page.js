@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { DEFAULT_SITE_DATA, loadSiteData, saveSiteData } from "@/data/siteStore";
+import { getVideoMimeType, isVideoMediaUrl } from "@/lib/uploadMedia";
 
 const FALLBACK_HERO = "/images/bg-visa-batubara.png";
 const FALLBACK_OFFICE = "/images/office/kantor-pintu.jpg";
@@ -32,7 +33,7 @@ export default function ContactPage() {
     branch_target: "",
     message: "",
   });
-  const [formStatus, setFormStatus] = useState(null); // { type: "error" | "success", text: string }
+  const [formStatus, setFormStatus] = useState(null);
 
   const treeWrapperRef = useRef(null);
   const treeSvgRef = useRef(null);
@@ -74,9 +75,7 @@ export default function ContactPage() {
   );
 
   const heroMediaUrl = txt("contact_hero_media", FALLBACK_HERO);
-  const isHeroVideo =
-    /\.(mp4|webm|mov)$/i.test(heroMediaUrl) ||
-    heroMediaUrl.startsWith("data:video/");
+  const isHeroVideo = isVideoMediaUrl(heroMediaUrl);
   const branchesBgUrl = txt("contact_branches_bg", "/images/world-map.png");
 
   const branches = (Array.isArray(data.branches) ? data.branches : []).filter(
@@ -379,6 +378,7 @@ export default function ContactPage() {
       <div id="contactHeroBanner" className="contact-hero-banner text-center">
         {isHeroVideo ? (
           <video
+            key={heroMediaUrl}
             autoPlay
             muted
             loop
@@ -386,10 +386,14 @@ export default function ContactPage() {
             preload="metadata"
             className="hero-bg-media"
           >
-            <source src={heroMediaUrl} type="video/mp4" />
+            <source
+              src={heroMediaUrl}
+              type={getVideoMimeType(heroMediaUrl)}
+            />
           </video>
         ) : (
           <img
+            key={heroMediaUrl}
             src={heroMediaUrl}
             alt={txt("contact_hero_title", "Hubungi PT Visa Indo")}
             className="hero-bg-media"
@@ -436,36 +440,45 @@ export default function ContactPage() {
             </div>
 
             <div className="row g-4">
-              {[1, 2, 3].map((num) => (
-                <div
-                  key={num}
-                  className="col-md-4"
-                  data-aos="fade-up"
-                  data-aos-delay={(num - 1) * 100}
-                >
-                  <div className="info-card p-0 overflow-hidden h-100">
-                    <img
-                      src={txt(`contact_office${num}_image`, FALLBACK_OFFICE)}
-                      alt={txt(
-                        `contact_office${num}_title`,
-                        "Fasilitas Kantor Pusat"
-                      )}
-                      className="office-gallery-img"
-                      loading="lazy"
-                      onError={(e) => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.src = FALLBACK_OFFICE;
-                      }}
-                    />
-                    <div className="p-3">
-                      <h3 className="h5 mb-1">
-                        {txt(`contact_office${num}_title`)}
-                      </h3>
-                      <p className="mb-0">{txt(`contact_office${num}_desc`)}</p>
+              {[1, 2, 3].map((num) => {
+                const officeImg = txt(
+                  `contact_office${num}_image`,
+                  FALLBACK_OFFICE
+                );
+                return (
+                  <div
+                    key={num}
+                    className="col-md-4"
+                    data-aos="fade-up"
+                    data-aos-delay={(num - 1) * 100}
+                  >
+                    <div className="info-card p-0 overflow-hidden h-100">
+                      <img
+                        key={officeImg}
+                        src={officeImg}
+                        alt={txt(
+                          `contact_office${num}_title`,
+                          "Fasilitas Kantor Pusat"
+                        )}
+                        className="office-gallery-img"
+                        loading="lazy"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = FALLBACK_OFFICE;
+                        }}
+                      />
+                      <div className="p-3">
+                        <h3 className="h5 mb-1">
+                          {txt(`contact_office${num}_title`)}
+                        </h3>
+                        <p className="mb-0">
+                          {txt(`contact_office${num}_desc`)}
+                        </p>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

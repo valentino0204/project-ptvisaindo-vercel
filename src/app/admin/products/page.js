@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   DEFAULT_SITE_DATA,
   loadSiteData,
   saveSiteData,
 } from "@/data/siteStore";
-import { uploadAdminMedia } from "@/lib/uploadMedia";
+import { isVideoMediaUrl, uploadAdminMedia } from "@/lib/uploadMedia";
 
 const DEFAULT_BANNER_MEDIA = "/images/tongkang-1.jpg";
 
@@ -27,9 +27,15 @@ export default function AdminProductsIndexPage() {
   const [formSettings, setFormSettings] = useState(DEFAULT_SITE_DATA.settings);
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const isBusyRef = useRef(false);
+
+  useEffect(() => {
+    isBusyRef.current = isUploading || isSaving;
+  }, [isUploading, isSaving]);
 
   useEffect(() => {
     const syncData = () => {
+      if (isBusyRef.current) return;
       const loaded = loadSiteData();
       setData(loaded);
       setFormSettings({
@@ -79,10 +85,11 @@ export default function AdminProductsIndexPage() {
     setIsUploading(true);
     try {
       const result = await uploadAdminMedia(file, {
-        maxVideoBytes: 3 * 1024 * 1024,
+        maxVideoBytes: 25 * 1024 * 1024,
         maxImageBytes: 8 * 1024 * 1024,
         maxImageWidth: 1600,
         imageQuality: 0.8,
+        preferBlobForImages: true,
       });
 
       setFormSettings((prev) => ({
@@ -93,7 +100,9 @@ export default function AdminProductsIndexPage() {
       emitFlash(
         "success",
         result.kind === "video"
-          ? "Video banner berhasil dimuat. Klik Simpan Pengaturan untuk menerapkan."
+          ? "Video banner berhasil diunggah. Klik Simpan Pengaturan untuk menerapkan."
+          : result.uploaded
+          ? "Gambar banner berhasil diunggah. Klik Simpan Pengaturan untuk menerapkan."
           : result.compressed
           ? "Gambar banner berhasil dikompresi. Klik Simpan Pengaturan untuk menerapkan."
           : "Gambar banner berhasil dimuat. Klik Simpan Pengaturan untuk menerapkan."
@@ -149,7 +158,7 @@ export default function AdminProductsIndexPage() {
       if (!saveSiteData(updated)) {
         emitFlash(
           "error",
-          "Gagal menyimpan pengaturan. Kemungkinan ukuran gambar/video melebihi batas localStorage browser."
+          "Gagal menyimpan pengaturan. Kemungkinan ukuran data melebihi batas localStorage browser."
         );
         return;
       }
@@ -169,10 +178,7 @@ export default function AdminProductsIndexPage() {
   const bannerMedia = val("product_banner_image", DEFAULT_BANNER_MEDIA);
   const bannerType =
     val("product_banner_type") ||
-    (/\.(mp4|webm|mov)$/i.test(bannerMedia) ||
-    bannerMedia.startsWith("data:video/")
-      ? "video"
-      : "image");
+    (isVideoMediaUrl(bannerMedia) ? "video" : "image");
 
   const isCustomBanner =
     bannerMedia !== DEFAULT_BANNER_MEDIA &&
@@ -232,6 +238,7 @@ export default function AdminProductsIndexPage() {
                       <td>
                         {product.image ? (
                           <img
+                            key={product.image}
                             src={product.image}
                             alt={product.title || "Produk"}
                             className="img-thumbnail"
@@ -333,16 +340,19 @@ export default function AdminProductsIndexPage() {
               <div className="col-md-4">
                 {bannerType === "video" ? (
                   <video
+                    key={bannerMedia}
                     src={bannerMedia}
                     autoPlay
                     muted
                     loop
                     playsInline
+                    controls
                     className="w-100 rounded border"
                     style={{ height: 150, objectFit: "cover" }}
                   />
                 ) : (
                   <img
+                    key={bannerMedia}
                     src={bannerMedia}
                     alt="Banner Produk"
                     className="w-100 rounded border"
@@ -356,8 +366,8 @@ export default function AdminProductsIndexPage() {
               </div>
               <div className="col-md-8">
                 <label htmlFor="banner_media" className="form-label">
-                  Ganti Background Banner (Gambar otomatis dikompresi atau Video
-                  MP4/WebM maks. 3 MB)
+                  Ganti Background Banner (Gambar atau Video MP4/WebM/MOV maks.
+                  25 MB)
                 </label>
                 <input
                   type="file"
@@ -367,6 +377,12 @@ export default function AdminProductsIndexPage() {
                   className="form-control"
                   onChange={handleBannerMediaUpload}
                 />
+                <div
+                  className="text-muted small text-truncate mt-1"
+                  title={bannerMedia}
+                >
+                  {bannerMedia}
+                </div>
                 <div className="form-text">
                   Anda bebas mengunggah <strong>foto/gambar</strong> maupun{" "}
                   <strong>video</strong>. Jika video diunggah, video otomatis
@@ -374,7 +390,7 @@ export default function AdminProductsIndexPage() {
                 </div>
                 {isUploading && (
                   <div className="form-text text-primary">
-                    Memproses media banner...
+                    Memproses / mengunggah media banner...
                   </div>
                 )}
               </div>
@@ -464,4 +480,4 @@ export default function AdminProductsIndexPage() {
       </div>
     </div>
   );
-}
+}s

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { DEFAULT_SITE_DATA, loadSiteData } from "@/data/siteStore";
+import { getVideoMimeType, isVideoMediaUrl } from "@/lib/uploadMedia";
 
 const FALLBACK_MEDIA = "/images/tongkang-1.jpg";
 
@@ -12,6 +13,7 @@ function ProductImage({ src, alt }) {
 
   return (
     <img
+      key={activeSrc}
       src={activeSrc}
       alt={alt || "Produk PT Visa Indo"}
       className="product-img img-fluid"
@@ -41,20 +43,16 @@ export default function ProductsPage() {
     s[key] !== undefined && s[key] !== "" ? s[key] : fallback;
 
   const bannerMedia = txt("product_banner_image", FALLBACK_MEDIA);
-  const bannerType =
-    txt("product_banner_type") ||
-    (/\.(mp4|webm|mov)$/i.test(bannerMedia) ||
-    bannerMedia.startsWith("data:video/")
-      ? "video"
-      : "image");
+  const isBannerVideo =
+    txt("product_banner_type") === "video" || isVideoMediaUrl(bannerMedia);
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || bannerType !== "video") return;
+    if (!video || !isBannerVideo) return;
     video.muted = true;
     video.load();
     video.play().catch(() => {});
-  }, [bannerMedia, bannerType]);
+  }, [bannerMedia, isBannerVideo]);
 
   const productItems = (
     Array.isArray(data?.products) ? data.products : []
@@ -151,16 +149,17 @@ export default function ProductsPage() {
       <section
         className="page-banner"
         style={
-          bannerType === "image"
+          !isBannerVideo
             ? {
                 background: `linear-gradient(rgba(10, 20, 35, 0.85), rgba(10, 20, 35, 0.85)), url('${bannerMedia}') center / cover no-repeat`,
               }
             : undefined
         }
       >
-        {bannerType === "video" && (
+        {isBannerVideo && (
           <>
             <video
+              key={bannerMedia}
               ref={videoRef}
               autoPlay
               muted
@@ -169,7 +168,10 @@ export default function ProductsPage() {
               preload="metadata"
               className="page-banner-video"
             >
-              <source src={bannerMedia} type="video/mp4" />
+              <source
+                src={bannerMedia}
+                type={getVideoMimeType(bannerMedia)}
+              />
             </video>
             <div className="page-banner-overlay" />
           </>

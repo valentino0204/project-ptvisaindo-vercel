@@ -69,6 +69,7 @@ function HomeEditForm({ initialValues }) {
         maxImageBytes: 8 * 1024 * 1024,
         maxImageWidth: 1280,
         imageQuality: 0.78,
+        preferBlobForImages: true,
       });
       if (result.kind !== "image") {
         throw new Error("Slide hero harus berupa file gambar.");
@@ -76,7 +77,9 @@ function HomeEditForm({ initialValues }) {
       setSlides((prev) => ({ ...prev, [num]: result.url }));
       emitFlash(
         "success",
-        result.compressed
+        result.uploaded
+          ? `Slide Hero ${num} berhasil diunggah ke storage.`
+          : result.compressed
           ? `Slide Hero ${num} berhasil dikompresi.`
           : `Slide Hero ${num} berhasil dimuat.`
       );
@@ -157,6 +160,7 @@ function HomeEditForm({ initialValues }) {
       }
 
       emitFlash("success", "Konten Beranda berhasil diperbarui.");
+      router.refresh();
       router.push("/admin/home");
     } finally {
       setIsSaving(false);
@@ -202,16 +206,25 @@ function HomeEditForm({ initialValues }) {
                   Slide Hero {index}
                 </label>
                 {slides[index] && (
-                  <img
-                    src={slides[index]}
-                    alt={`Slide Hero ${index}`}
-                    className="img-thumbnail mb-2"
-                    style={{ width: "100%", height: 120, objectFit: "cover" }}
-                    onError={(e) => {
-                      e.currentTarget.onerror = null;
-                      e.currentTarget.src = DEFAULT_SLIDES[index];
-                    }}
-                  />
+                  <>
+                    <img
+                      key={slides[index]}
+                      src={slides[index]}
+                      alt={`Slide Hero ${index}`}
+                      className="img-thumbnail mb-1 d-block"
+                      style={{ width: "100%", height: 120, objectFit: "cover" }}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = DEFAULT_SLIDES[index];
+                      }}
+                    />
+                    <div
+                      className="text-muted small text-truncate mb-2"
+                      title={slides[index]}
+                    >
+                      {slides[index]}
+                    </div>
+                  </>
                 )}
                 <input
                   type="file"
@@ -227,27 +240,36 @@ function HomeEditForm({ initialValues }) {
           <div className="mb-4">
             <label className="form-label d-block">Video Layanan Utama</label>
             {srvVideo && (
-              <video
-                ref={videoRef}
-                key={
-                  srvVideo.startsWith("data:")
-                    ? srvVideo.slice(0, 64)
-                    : srvVideo
-                }
-                src={videoIsPlayable ? srvVideo : DEFAULT_VIDEO}
-                poster={DEFAULT_SLIDES[1]}
-                controls
-                muted
-                playsInline
-                onError={() =>
-                  emitFlash(
-                    "error",
-                    "Preview video gagal dimuat. Pastikan URL atau file MP4 valid."
-                  )
-                }
-                className="rounded border mb-2 d-block"
-                style={{ maxWidth: 360, maxHeight: 200 }}
-              />
+              <>
+                <video
+                  ref={videoRef}
+                  key={
+                    srvVideo.startsWith("data:")
+                      ? srvVideo.slice(0, 64)
+                      : srvVideo
+                  }
+                  src={videoIsPlayable ? srvVideo : DEFAULT_VIDEO}
+                  poster={DEFAULT_SLIDES[1]}
+                  controls
+                  muted
+                  playsInline
+                  onError={() =>
+                    emitFlash(
+                      "error",
+                      "Preview video gagal dimuat. Pastikan URL atau file MP4 valid."
+                    )
+                  }
+                  className="rounded border mb-1 d-block"
+                  style={{ maxWidth: 360, maxHeight: 200 }}
+                />
+                <div
+                  className="text-muted small text-truncate mb-2"
+                  style={{ maxWidth: 360 }}
+                  title={srvVideo}
+                >
+                  {srvVideo}
+                </div>
+              </>
             )}
             <input
               type="file"

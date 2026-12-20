@@ -1,3 +1,5 @@
+import { upload } from "@vercel/blob/client";
+
 export function isVideoMediaUrl(value = "") {
   if (typeof value !== "string" || !value.trim()) return false;
   return (
@@ -5,6 +7,21 @@ export function isVideoMediaUrl(value = "") {
     value.startsWith("data:video/") ||
     value.includes("blob.vercel-storage.com")
   );
+}
+
+export function isImageMediaUrl(value = "") {
+  if (typeof value !== "string" || !value.trim()) return false;
+  return (
+    /\.(jpe?g|png|webp|gif|avif)(\?.*)?$/i.test(value) ||
+    value.startsWith("data:image/") ||
+    value.includes("blob.vercel-storage.com")
+  );
+}
+
+export function getVideoMimeType(url = "") {
+  if (/\.webm(\?.*)?$/i.test(url)) return "video/webm";
+  if (/\.mov(\?.*)?$/i.test(url)) return "video/quicktime";
+  return "video/mp4";
 }
 
 export function compressImageToDataUrl(file, maxWidth = 1280, quality = 0.78) {
@@ -56,19 +73,15 @@ export function readFileAsDataUrl(file) {
   });
 }
 
-async function parseJsonSafe(res) {
-  const contentType = res.headers.get("content-type") || "";
-  if (contentType.includes("application/json")) {
-    return res.json();
-  }
-  const text = await res.text();
-  return { error: text || `HTTP ${res.status}` };
+function sanitizeFileName(name = "upload") {
+  return name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80) || "upload";
 }
 
 /**
  * Helper upload media terpusat untuk seluruh halaman admin.
- * - Video selalu diunggah ke /api/upload (URL Blob/storage), tidak pernah base64 ke localStorage.
- * - Gambar dikompresi ke DataURL secara default, atau bisa dipaksa ke /api/upload via preferBlobForImages.
+ * - Video (dan gambar jika preferBlobForImages=true) diunggah langsung ke Vercel Blob
+ *   via client upload (/api/blob/upload), melewati batas payload 4.5 MB serverless.
+ * - Gambar default dikompresi ke DataURL.
  */
 export async function uploadAdminMedia(file, options = {}) {
   const {
@@ -107,22 +120,22 @@ export async function uploadAdminMedia(file, options = {}) {
   }
 
   if (isVideo || preferBlobForImages) {
-    const formData = new FormData();
-    formData.append("file", file);
+    const safeName = sanitizeFileName(file.name);
+    const pathname = `media/${Date.now()}-${safeName}`;
 
-    const res = await fetch("/api/upload", {
-      method: "POST",
-      body: formData,
+    const blob = await upload(pathname, file, {
+      access: "public",
+      handleUploadUrl: "/api/blob/upload",
+      contentType: file.type || undefined,
     });
 
-    const json = await parseJsonSafe(res);
-    if (!res.ok || !json?.url) {
-      throw new Error(json?.error || "Gagal mengunggah media ke server.");
+    if (!blob?.url) {
+      throw new Error("Gagal mengunggah media ke Blob.");
     }
 
     return {
       kind: isVideo ? "video" : "image",
-      url: json.url,
+      url: blob.url,
       uploaded: true,
     };
   }
@@ -145,5 +158,5 @@ export async function uploadAdminMedia(file, options = {}) {
       url: dataUrl,
       compressed: false,
     };
-  }
 }
+  }

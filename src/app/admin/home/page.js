@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   DEFAULT_SITE_DATA,
@@ -21,16 +21,20 @@ function emitFlash(type, detail) {
 }
 
 export default function AdminHomeIndexPage() {
-  const [data, setData] = useState(DEFAULT_SITE_DATA);
   const [activeTab, setActiveTab] = useState("hm-hero");
   const [formSettings, setFormSettings] = useState(DEFAULT_SITE_DATA.settings);
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const isBusyRef = useRef(false);
+
+  useEffect(() => {
+    isBusyRef.current = isUploading || isSaving;
+  }, [isUploading, isSaving]);
 
   useEffect(() => {
     const syncStore = () => {
+      if (isBusyRef.current) return;
       const loaded = loadSiteData();
-      setData(loaded);
       setFormSettings({
         ...DEFAULT_SITE_DATA.settings,
         ...(loaded.settings || {}),
@@ -65,6 +69,7 @@ export default function AdminHomeIndexPage() {
         maxVideoBytes: 25 * 1024 * 1024,
         maxImageWidth: 1280,
         imageQuality: 0.78,
+        preferBlobForImages: true,
         ...options,
       });
 
@@ -72,7 +77,9 @@ export default function AdminHomeIndexPage() {
       emitFlash(
         "success",
         result.kind === "video"
-          ? "Video berhasil diunggah. Klik Simpan untuk menerapkan."
+          ? "Video berhasil diunggah ke storage. Klik Simpan untuk menerapkan."
+          : result.uploaded
+          ? "Gambar berhasil diunggah ke storage. Klik Simpan untuk menerapkan."
           : result.compressed
           ? "Gambar berhasil dikompresi. Klik Simpan untuk menerapkan."
           : "Gambar berhasil dimuat. Klik Simpan untuk menerapkan."
@@ -110,12 +117,11 @@ export default function AdminHomeIndexPage() {
       if (!ok) {
         emitFlash(
           "error",
-          "Gagal menyimpan perubahan. Kemungkinan ukuran gambar/video melebihi batas localStorage browser."
+          "Gagal menyimpan perubahan. Kemungkinan ukuran data melebihi batas localStorage browser."
         );
         return;
       }
 
-      setData(updated);
       setFormSettings(updatedSettings);
       emitFlash("success", "Pengaturan halaman Beranda berhasil disimpan.");
     } finally {
@@ -145,7 +151,10 @@ export default function AdminHomeIndexPage() {
           <Link href="/admin/home/create" className="btn btn-success btn-sm">
             <i className="bi bi-plus-lg me-1" /> Tambah Konten
           </Link>
-          <Link href="/admin/home/edit" className="btn btn-outline-primary btn-sm">
+          <Link
+            href="/admin/home/1/edit"
+            className="btn btn-outline-primary btn-sm"
+          >
             <i className="bi bi-pencil-square me-1" /> Edit Ringkas
           </Link>
           <Link
@@ -214,8 +223,7 @@ export default function AdminHomeIndexPage() {
                   3 Slide Background Hero (Klik Manual)
                 </h6>
                 <p className="text-muted small mb-3">
-                  Setiap slide bebas diisi{" "}
-                  <strong>gambar (otomatis dikompresi)</strong> maupun{" "}
+                  Setiap slide bebas diisi <strong>gambar</strong> maupun{" "}
                   <strong>video (diunggah ke storage, maks. 25 MB)</strong>.
                 </p>
 
@@ -240,6 +248,7 @@ export default function AdminHomeIndexPage() {
 
                           {isVideo ? (
                             <video
+                              key={path}
                               src={path}
                               autoPlay
                               muted
@@ -257,6 +266,7 @@ export default function AdminHomeIndexPage() {
                             />
                           ) : (
                             <img
+                              key={path}
                               src={path}
                               alt={`Slide ${num}`}
                               className="w-100 rounded mb-2 border"
@@ -267,6 +277,13 @@ export default function AdminHomeIndexPage() {
                               }}
                             />
                           )}
+
+                          <div
+                            className="text-muted small text-truncate mb-2"
+                            title={path}
+                          >
+                            {path}
+                          </div>
 
                           <label className="form-label small mb-1">
                             Ganti Media Slide {num} (Gambar / Video)
@@ -497,6 +514,7 @@ export default function AdminHomeIndexPage() {
                   <div className="col-md-4">
                     {isSrvVideo ? (
                       <video
+                        key={srvVideo}
                         src={srvVideo}
                         autoPlay
                         muted
@@ -508,6 +526,7 @@ export default function AdminHomeIndexPage() {
                       />
                     ) : (
                       <img
+                        key={srvVideo}
                         src={srvVideo}
                         alt="Preview Layanan"
                         className="w-100 rounded border"
@@ -530,6 +549,12 @@ export default function AdminHomeIndexPage() {
                         handleMediaUpload(e, "home_services_video")
                       }
                     />
+                    <div
+                      className="text-muted small text-truncate mt-1"
+                      title={srvVideo}
+                    >
+                      {srvVideo}
+                    </div>
                     <div className="form-text">
                       3 kartu layanan utama di bawah section ini otomatis
                       mengambil 3 layanan aktif pertama dari menu{" "}

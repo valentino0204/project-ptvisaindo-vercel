@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import { DEFAULT_SITE_DATA, loadSiteData } from "@/data/siteStore";
+import { isImageMediaUrl } from "@/lib/uploadMedia";
 
 const FALLBACK_MAP_BG = "/images/world-map.png";
 
@@ -13,7 +14,7 @@ function toSafeCssUrl(rawUrl, fallback = FALLBACK_MAP_BG) {
     value.startsWith("/") ||
     value.startsWith("https://") ||
     value.startsWith("http://") ||
-    value.startsWith("data:image/")
+    isImageMediaUrl(value)
   ) {
     const escaped = value.replace(/"/g, "%22").replace(/\r|\n/g, "");
     return `url("${escaped}")`;
@@ -206,9 +207,8 @@ export default function AboutPage() {
     );
 
     bottomCards.forEach((card, idx) => {
-      const rect = card.getBoundingClientRect();
       const targetX = bottomCentersX[idx];
-      const targetY = rect.top - wrapRect.top - 4;
+      const targetY = card.getBoundingClientRect().top - wrapRect.top - 4;
       addLine(targetX, branchBarY, targetX, targetY, true);
     });
   }, []);
@@ -431,7 +431,11 @@ export default function AboutPage() {
             </div>
 
             <div id="about-network-wrapper" ref={wrapperRef}>
-              <svg id="about-network-svg" ref={svgRef}>
+              <svg
+                id="about-network-svg"
+                ref={svgRef}
+                aria-hidden="true"
+              >
                 <defs>
                   <marker
                     id="about-tree-arrow"

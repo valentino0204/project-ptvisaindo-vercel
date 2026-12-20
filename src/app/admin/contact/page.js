@@ -37,9 +37,15 @@ export default function AdminContactIndexPage() {
   const [selectedMediaLabel, setSelectedMediaLabel] = useState("");
 
   const videoRef = useRef(null);
+  const isBusyRef = useRef(false);
+
+  useEffect(() => {
+    isBusyRef.current = isUploading || isSaving;
+  }, [isUploading, isSaving]);
 
   useEffect(() => {
     const syncStore = () => {
+      if (isBusyRef.current) return;
       const loaded = loadSiteData();
       setData(loaded);
       setFormSettings({
@@ -78,6 +84,7 @@ export default function AdminContactIndexPage() {
         maxVideoBytes: 25 * 1024 * 1024,
         maxImageWidth: 1280,
         imageQuality: 0.78,
+        preferBlobForImages: true,
         ...options,
       });
 
@@ -273,6 +280,7 @@ export default function AdminContactIndexPage() {
                       />
                     ) : (
                       <img
+                        key={heroMedia}
                         src={heroMedia}
                         alt="Hero Kontak"
                         className="w-100 rounded"
@@ -283,6 +291,12 @@ export default function AdminContactIndexPage() {
                         }}
                       />
                     )}
+                    <div
+                      className="small text-muted mt-1 text-truncate"
+                      title={heroMedia}
+                    >
+                      {heroMedia}
+                    </div>
                     {selectedMediaLabel && (
                       <div className="small text-muted mt-1 text-truncate">
                         Dipilih: {selectedMediaLabel}
@@ -407,6 +421,7 @@ export default function AdminContactIndexPage() {
                     <div key={num} className="col-md-4">
                       <div className="border rounded p-2 bg-light h-100">
                         <img
+                          key={imgPath}
                           src={imgPath}
                           alt={`Kantor ${num}`}
                           className="w-100 rounded mb-2"

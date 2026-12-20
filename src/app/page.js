@@ -9,6 +9,7 @@ import "swiper/css/navigation";
 import "swiper/css/pagination";
 import "swiper/css/effect-fade";
 import { DEFAULT_SITE_DATA, loadSiteData } from "@/data/siteStore";
+import { isVideoMediaUrl } from "@/lib/uploadMedia";
 import Coal3DSection from "@/components/Coal3DSection";
 
 const FALLBACK_SLIDES = [
@@ -17,6 +18,12 @@ const FALLBACK_SLIDES = [
   "/images/tongkang-3.jpg",
 ];
 const DEFAULT_SERVICES_VIDEO = "/videos/coal-barge-bg-1.mp4";
+
+function getVideoMimeType(url = "") {
+  if (/\.webm(\?.*)?$/i.test(url)) return "video/webm";
+  if (/\.mov(\?.*)?$/i.test(url)) return "video/quicktime";
+  return "video/mp4";
+}
 
 function HeroSlideImage({ src, fallbackSrc, alt }) {
   const [failed, setFailed] = useState(false);
@@ -70,7 +77,7 @@ export default function HomePage() {
   const slides = rawSlides.map((url, idx) => ({
     url,
     fallbackUrl: FALLBACK_SLIDES[idx] || FALLBACK_SLIDES[0],
-    isVideo: /\.(mp4|webm|mov)$/i.test(url) || url.startsWith("data:video/"),
+    isVideo: isVideoMediaUrl(url),
   }));
 
   const homeServices = (Array.isArray(data?.services) ? data.services : [])
@@ -308,6 +315,7 @@ export default function HomePage() {
           pagination={{ clickable: true }}
           navigation={true}
           onInit={playAllHeroVideos}
+          onSlideChange={playAllHeroVideos}
           onSlideChangeTransitionEnd={playAllHeroVideos}
           className="hero-swiper"
         >
@@ -315,15 +323,15 @@ export default function HomePage() {
             <SwiperSlide key={`${idx}-${slide.url}`}>
               {slide.isVideo ? (
                 <video
+                  key={slide.url}
+                  src={slide.url}
                   autoPlay
                   muted
                   loop
                   playsInline
                   preload="metadata"
                   className="hero-img hero-slide-video"
-                >
-                  <source src={slide.url} type="video/mp4" />
-                </video>
+                />
               ) : (
                 <HeroSlideImage
                   key={slide.url}
@@ -459,6 +467,7 @@ export default function HomePage() {
       {/* LAYANAN UTAMA SECTION */}
       <section className="section-padding services-video-section">
         <video
+          key={servicesVideoUrl}
           ref={servicesVideoRef}
           autoPlay
           muted
@@ -467,7 +476,10 @@ export default function HomePage() {
           preload="metadata"
           className="bg-video"
         >
-          <source src={servicesVideoUrl} type="video/mp4" />
+          <source
+            src={servicesVideoUrl}
+            type={getVideoMimeType(servicesVideoUrl)}
+          />
         </video>
         <div className="bg-video-overlay" />
 
