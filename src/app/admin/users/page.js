@@ -9,6 +9,17 @@ import {
   saveSiteData,
 } from "@/data/siteStore";
 
+function emitFlash(type, detail) {
+  window.dispatchEvent(
+    new CustomEvent(
+      type === "error"
+        ? "ptvisaindo:flash-error"
+        : "ptvisaindo:flash-success",
+      { detail }
+    )
+  );
+}
+
 function formatCreatedAt(value) {
   if (!value) return "-";
   const date = new Date(value);
@@ -42,31 +53,31 @@ export default function AdminUsersIndexPage() {
   }, []);
 
   function handleDeleteUser(id) {
-    if (currentUser && Number(currentUser.id) === Number(id)) {
-      alert("Anda tidak dapat menghapus akun yang sedang digunakan.");
+    if (currentUser && String(currentUser.id) === String(id)) {
+      emitFlash(
+        "error",
+        "Anda tidak dapat menghapus akun yang sedang digunakan."
+      );
       return;
     }
     if (!window.confirm("Yakin ingin menghapus user ini?")) return;
 
     const latest = loadSiteData();
     const nextUsers = (Array.isArray(latest.users) ? latest.users : []).filter(
-      (u) => Number(u.id) !== Number(id)
+      (u) => String(u.id) !== String(id)
     );
     const updated = { ...latest, users: nextUsers };
 
     if (!saveSiteData(updated)) {
-      alert(
+      emitFlash(
+        "error",
         "Gagal menghapus user. Kemungkinan kuota localStorage browser sudah penuh."
       );
       return;
     }
 
     setData(updated);
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "User berhasil dihapus.",
-      })
-    );
+    emitFlash("success", "User berhasil dihapus.");
   }
 
   const users = Array.isArray(data.users) ? data.users : [];
@@ -112,19 +123,20 @@ export default function AdminUsersIndexPage() {
               {users.length > 0 ? (
                 users.map((user, index) => {
                   const isSelf =
-                    currentUser && Number(currentUser.id) === Number(user.id);
+                    currentUser &&
+                    String(currentUser.id) === String(user.id);
                   return (
                     <tr key={user.id}>
                       <td>{index + 1}</td>
                       <td className="fw-semibold">
-                        {user.name}
+                        {user.name || "-"}
                         {isSelf && (
                           <span className="badge bg-info text-dark ms-1">
                             Akun Anda
                           </span>
                         )}
                       </td>
-                      <td>{user.email}</td>
+                      <td>{user.email || "-"}</td>
                       <td>{formatCreatedAt(user.created_at)}</td>
                       <td>
                         <Link

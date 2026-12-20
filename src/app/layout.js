@@ -13,19 +13,30 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="id">
-      <body>
+    <html lang="id" suppressHydrationWarning>
+      <body suppressHydrationWarning>
         <PublicShell>{children}</PublicShell>
 
         <Script id="google-translate-init" strategy="afterInteractive">
           {`
-            function googleTranslateElementInit() {
-              new google.translate.TranslateElement({
-                pageLanguage: 'id',
-                includedLanguages: 'id,en,ja,zh-CN,ko',
-                autoDisplay: false
-              }, 'google_translate_element');
-            }
+            window.googleTranslateElementInit = function () {
+              if (
+                window.location.pathname.startsWith('/admin') ||
+                window.location.pathname.startsWith('/login')
+              ) {
+                return;
+              }
+              const target = document.getElementById('google_translate_element');
+              if (!target || !window.google?.translate?.TranslateElement) return;
+              new window.google.translate.TranslateElement(
+                {
+                  pageLanguage: 'id',
+                  includedLanguages: 'id,en,ja,zh-CN,ko',
+                  autoDisplay: false,
+                },
+                'google_translate_element'
+              );
+            };
           `}
         </Script>
         <Script

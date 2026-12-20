@@ -4,31 +4,38 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { DEFAULT_SITE_DATA, loadSiteData } from "@/data/siteStore";
 
+const DEFAULT_HERO_VIDEO = "/videos/coal-barge-bg-2.mp4";
+
 export default function ServicesPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
   const videoRef = useRef(null);
 
   useEffect(() => {
-    setData(loadSiteData());
-    const onUpdate = () => setData(loadSiteData());
-    window.addEventListener("ptvisaindo:data-updated", onUpdate);
-    return () => window.removeEventListener("ptvisaindo:data-updated", onUpdate);
+    const syncData = () => setData(loadSiteData());
+    syncData();
+    window.addEventListener("ptvisaindo:data-updated", syncData);
+    window.addEventListener("storage", syncData);
+    return () => {
+      window.removeEventListener("ptvisaindo:data-updated", syncData);
+      window.removeEventListener("storage", syncData);
+    };
   }, []);
+
+  const s = data?.settings || {};
+  const txt = (key, fallback = "") =>
+    s[key] !== undefined && s[key] !== "" ? s[key] : fallback;
+
+  const heroVideoUrl = txt("services_hero_video", DEFAULT_HERO_VIDEO);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     video.muted = true;
-    const ensurePlay = () => {
-      if (video.paused) video.play().catch(() => {});
-    };
-    ensurePlay();
-  }, [data.settings.services_hero_video]);
+    video.load();
+    video.play().catch(() => {});
+  }, [heroVideoUrl]);
 
-  const s = data.settings;
-  const txt = (key, fallback = "") => s[key] ?? fallback;
-
-  const serviceItems = (data.services || []).filter(
+  const serviceItems = (Array.isArray(data?.services) ? data.services : []).filter(
     (item) => item.is_active !== false
   );
 
@@ -41,14 +48,11 @@ export default function ServicesPage() {
           muted
           loop
           playsInline
-          preload="auto"
+          preload="metadata"
           className="position-absolute top-0 start-0 w-100 h-100"
           style={{ objectFit: "cover", zIndex: 0, pointerEvents: "none" }}
         >
-          <source
-            src={txt("services_hero_video", "/videos/coal-barge-bg-2.mp4")}
-            type="video/mp4"
-          />
+          <source src={heroVideoUrl} type="video/mp4" />
         </video>
 
         <div
@@ -146,7 +150,7 @@ export default function ServicesPage() {
             {serviceItems.length > 0 ? (
               serviceItems.map((service, i) => (
                 <div
-                  key={service.id || i}
+                  key={service.id ?? i}
                   className="col-md-6 col-lg-4"
                   data-aos="fade-up"
                   data-aos-delay={(i % 3) * 100}

@@ -3,6 +3,25 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { DEFAULT_SITE_DATA, loadSiteData, saveSiteData } from "@/data/siteStore";
 
+const FALLBACK_HERO = "/images/bg-visa-batubara.png";
+const FALLBACK_OFFICE = "/images/office/kantor-pintu.jpg";
+
+function createMessageId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `msg-${Math.floor(Math.random() * 1e12)}`;
+}
+
+function openMailClient(url) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.rel = "noopener noreferrer";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
 export default function ContactPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
   const [form, setForm] = useState({
@@ -13,6 +32,7 @@ export default function ContactPage() {
     branch_target: "",
     message: "",
   });
+  const [formStatus, setFormStatus] = useState(null); // { type: "error" | "success", text: string }
 
   const treeWrapperRef = useRef(null);
   const treeSvgRef = useRef(null);
@@ -21,10 +41,11 @@ export default function ContactPage() {
 
   useEffect(() => {
     const syncData = () => setData(loadSiteData());
-    syncData();
+    const timer = window.setTimeout(syncData, 0);
     window.addEventListener("ptvisaindo:data-updated", syncData);
     window.addEventListener("storage", syncData);
     return () => {
+      window.clearTimeout(timer);
       window.removeEventListener("ptvisaindo:data-updated", syncData);
       window.removeEventListener("storage", syncData);
     };
@@ -35,6 +56,7 @@ export default function ContactPage() {
     s[key] !== undefined && s[key] !== "" ? s[key] : fallback;
 
   const headCity = txt("contact_head_city", "Singapore");
+  const defaultTarget = `Kantor Pusat (${headCity})`;
   const address = txt(
     "contact_address",
     "Wisma 46-Kota BNI, 30, Suite 30.06, Jln. Jend. Sudirman, Kav. I, Kel. Karet Tengsin, Kec. Tanah Abang, Kota Adm. Jakarta Pusat."
@@ -51,7 +73,7 @@ export default function ContactPage() {
     )}`
   );
 
-  const heroMediaUrl = txt("contact_hero_media", "/images/bg-visa-batubara.png");
+  const heroMediaUrl = txt("contact_hero_media", FALLBACK_HERO);
   const isHeroVideo =
     /\.(mp4|webm|mov)$/i.test(heroMediaUrl) ||
     heroMediaUrl.startsWith("data:video/");
@@ -135,15 +157,17 @@ export default function ContactPage() {
   useEffect(() => {
     drawBranchNetworkLines();
     window.addEventListener("resize", drawBranchNetworkLines);
-    const timer = setTimeout(drawBranchNetworkLines, 700);
+    const timer = window.setTimeout(drawBranchNetworkLines, 700);
     return () => {
       window.removeEventListener("resize", drawBranchNetworkLines);
-      clearTimeout(timer);
+      window.clearTimeout(timer);
     };
   }, [drawBranchNetworkLines, topBranches.length, bottomBranches.length]);
 
   function handleSubmit(e) {
     e.preventDefault();
+    setFormStatus(null);
+
     const name = form.name.trim();
     const company = form.company.trim();
     const senderPhone = form.sender_phone.trim();
@@ -151,11 +175,13 @@ export default function ContactPage() {
     const message = form.message.trim();
 
     if (!name || !senderPhone || !senderEmail || !message) {
-      alert("Mohon lengkapi Nama, No. Telepon, Email Anda, dan Pesan.");
+      setFormStatus({
+        type: "error",
+        text: "Mohon lengkapi Nama, No. Telepon, Email Anda, dan Pesan.",
+      });
       return;
     }
 
-    const defaultTarget = `Kantor Pusat (${headCity})`;
     const branchTarget = form.branch_target || defaultTarget;
     const matchedBranch = branches.find((b) => b.name === branchTarget);
     const targetEmail =
@@ -163,7 +189,7 @@ export default function ContactPage() {
 
     const current = loadSiteData();
     const newMessage = {
-      id: Date.now(),
+      id: createMessageId(),
       name,
       company,
       sender_phone: senderPhone,
@@ -185,9 +211,10 @@ export default function ContactPage() {
     });
 
     if (!saved) {
-      alert(
-        "Pesan gagal disimpan ke penyimpanan browser. Kemungkinan kuota localStorage penuh."
-      );
+      setFormStatus({
+        type: "error",
+        text: "Pesan gagal disimpan ke penyimpanan browser. Kemungkinan kuota localStorage penuh.",
+      });
       return;
     }
 
@@ -220,7 +247,11 @@ export default function ContactPage() {
       branch_target: "",
       message: "",
     });
-    window.location.href = mailtoUrl;
+    setFormStatus({
+      type: "success",
+      text: "Pesan berhasil disimpan. Membuka aplikasi email Anda...",
+    });
+    openMailClient(mailtoUrl);
   }
 
   return (
@@ -362,6 +393,10 @@ export default function ContactPage() {
             src={heroMediaUrl}
             alt={txt("contact_hero_title", "Hubungi PT Visa Indo")}
             className="hero-bg-media"
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = FALLBACK_HERO;
+            }}
           />
         )}
 
@@ -410,16 +445,17 @@ export default function ContactPage() {
                 >
                   <div className="info-card p-0 overflow-hidden h-100">
                     <img
-                      src={txt(
-                        `contact_office${num}_image`,
-                        "/images/office/kantor-pintu.jpg"
-                      )}
+                      src={txt(`contact_office${num}_image`, FALLBACK_OFFICE)}
                       alt={txt(
                         `contact_office${num}_title`,
                         "Fasilitas Kantor Pusat"
                       )}
                       className="office-gallery-img"
                       loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = FALLBACK_OFFICE;
+                      }}
                     />
                     <div className="p-3">
                       <h3 className="h5 mb-1">
@@ -470,6 +506,20 @@ export default function ContactPage() {
             <div className="col-lg-7" data-aos="fade-up" data-aos-delay="150">
               <div className="info-card h-100">
                 <h3 className="mb-3">Kirim Pesan via Email</h3>
+
+                {formStatus && (
+                  <div
+                    className={`alert ${
+                      formStatus.type === "error"
+                        ? "alert-danger"
+                        : "alert-success"
+                    } py-2 small`}
+                    role="alert"
+                  >
+                    {formStatus.text}
+                  </div>
+                )}
+
                 <form onSubmit={handleSubmit} noValidate>
                   <div className="row g-3">
                     <div className="col-md-6">
@@ -546,12 +596,12 @@ export default function ContactPage() {
                       <select
                         id="branch_target"
                         className="form-select"
-                        value={form.branch_target}
+                        value={form.branch_target || defaultTarget}
                         onChange={(e) =>
                           setForm({ ...form, branch_target: e.target.value })
                         }
                       >
-                        <option value={`Kantor Pusat (${headCity})`}>
+                        <option value={defaultTarget}>
                           Kantor Pusat ({headCity}) — {email}
                         </option>
                         {branches.map((branch) => {

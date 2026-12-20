@@ -30,22 +30,22 @@ export default function AdminDashboardPage() {
     const syncAll = () => {
       setData(loadSiteData());
       setAnalytics({ ...EMPTY_ANALYTICS, ...(loadAnalytics() || {}) });
+      try {
+        const session = JSON.parse(
+          window.localStorage.getItem("ptvisaindo_admin_session") || "{}"
+        );
+        if (session?.name) setAdminName(session.name);
+      } catch {
+        // Abaikan jika sesi tidak valid
+      }
     };
 
-    syncAll();
-
-    try {
-      const session = JSON.parse(
-        window.localStorage.getItem("ptvisaindo_admin_session") || "{}"
-      );
-      if (session.name) setAdminName(session.name);
-    } catch {
-      // Abaikan jika sesi tidak valid
-    }
+    const timer = window.setTimeout(syncAll, 0);
 
     window.addEventListener("ptvisaindo:data-updated", syncAll);
     window.addEventListener("storage", syncAll);
     return () => {
+      window.clearTimeout(timer);
       window.removeEventListener("ptvisaindo:data-updated", syncAll);
       window.removeEventListener("storage", syncAll);
     };
@@ -70,6 +70,7 @@ export default function AdminDashboardPage() {
 
   const topCards = [
     {
+      id: "services",
       total: servicesCount,
       label: "Layanan Aktif",
       icon: "bi-briefcase",
@@ -78,6 +79,7 @@ export default function AdminDashboardPage() {
       path: "M0,34 C25,38 45,10 75,14 C105,18 125,40 155,28 C175,20 190,26 200,14",
     },
     {
+      id: "messages",
       total: messagesCount,
       label:
         unreadMessagesCount > 0
@@ -89,6 +91,7 @@ export default function AdminDashboardPage() {
       path: "M0,36 C30,32 50,12 75,16 C95,20 110,36 130,14 C150,4 175,34 200,22",
     },
     {
+      id: "traffic",
       total: analytics.totalViews7d,
       label: "Kunjungan (7 Hari)",
       icon: "bi-bar-chart-line",
@@ -97,6 +100,7 @@ export default function AdminDashboardPage() {
       path: "M0,26 C35,40 65,12 95,18 C120,24 140,36 165,14 C180,6 192,24 200,28",
     },
     {
+      id: "portfolios",
       total: portfoliosCount,
       label: "Portofolio",
       icon: "bi-images",
@@ -108,6 +112,7 @@ export default function AdminDashboardPage() {
 
   const moduleCards = [
     {
+      id: "about",
       head_class: "sufee-head-navy",
       icon: "bi-building",
       left_val: "Tentang",
@@ -117,6 +122,7 @@ export default function AdminDashboardPage() {
       url: "/admin/about",
     },
     {
+      id: "contact",
       head_class: "sufee-head-slate",
       icon: "bi-geo-alt",
       left_val: activeBranchesCount,
@@ -126,6 +132,7 @@ export default function AdminDashboardPage() {
       url: "/admin/contact",
     },
     {
+      id: "portfolios",
       head_class: "sufee-head-blue",
       icon: "bi-folder-plus",
       left_val: portfoliosCount,
@@ -135,6 +142,7 @@ export default function AdminDashboardPage() {
       url: "/admin/portfolios",
     },
     {
+      id: "website",
       head_class: "sufee-head-rose",
       icon: "bi-globe2",
       left_val: "Website",
@@ -347,8 +355,8 @@ export default function AdminDashboardPage() {
 
         {/* BARIS 1: 4 KARTU STATISTIK DENGAN KURVA SVG */}
         <div className="row g-3 mb-4">
-          {topCards.map((card, i) => (
-            <div key={i} className="col-sm-6 col-xl-3">
+          {topCards.map((card) => (
+            <div key={card.id} className="col-sm-6 col-xl-3">
               <div
                 className={`sufee-stat-card ${card.bg} d-flex flex-column justify-content-between`}
               >
@@ -435,7 +443,7 @@ export default function AdminDashboardPage() {
                     );
                     return (
                       <div
-                        key={idx}
+                        key={lbl || idx}
                         className="flex-fill d-flex flex-column align-items-center"
                       >
                         <div
@@ -529,7 +537,7 @@ export default function AdminDashboardPage() {
                   <div className="list-group list-group-flush">
                     {analytics.topPages.map((page, i) => (
                       <div
-                        key={i}
+                        key={page.path || i}
                         className="list-group-item px-0 py-2 d-flex align-items-center justify-content-between"
                       >
                         <div className="text-truncate pe-2">
@@ -580,8 +588,8 @@ export default function AdminDashboardPage() {
 
         {/* BARIS 3: 4 KARTU MODUL CEPAT */}
         <div className="row g-3">
-          {moduleCards.map((mod, idx) => (
-            <div key={idx} className="col-sm-6 col-xl-3">
+          {moduleCards.map((mod) => (
+            <div key={mod.id} className="col-sm-6 col-xl-3">
               {mod.external ? (
                 <a
                   href={mod.url}

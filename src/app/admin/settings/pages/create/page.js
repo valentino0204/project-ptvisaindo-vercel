@@ -4,6 +4,20 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { loadSiteData, saveSiteData } from "@/data/siteStore";
+import { uploadAdminMedia } from "@/lib/uploadMedia";
+
+const FALLBACK_BANNER = "/images/tongkang-1.jpg";
+
+function emitFlash(type, detail) {
+  window.dispatchEvent(
+    new CustomEvent(
+      type === "error"
+        ? "ptvisaindo:flash-error"
+        : "ptvisaindo:flash-success",
+      { detail }
+    )
+  );
+}
 
 function toSlug(text) {
   return String(text || "")
@@ -13,6 +27,18 @@ function toSlug(text) {
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
+}
+
+function ensureUniqueSlug(baseSlug, existingPages) {
+  const used = new Set(
+    (existingPages || []).map((p) => String(p.slug || "").toLowerCase())
+  );
+  if (!used.has(baseSlug)) return baseSlug;
+  let counter = 2;
+  while (used.has(`${baseSlug}-${counter}`)) {
+    counter += 1;
+  }
+  return `${baseSlug}-${counter}`;
 }
 
 export default function AdminSettingsPageCreate() {
@@ -25,88 +51,114 @@ export default function AdminSettingsPageCreate() {
   const [content, setContent] = useState("");
   const [addToNavbar, setAddToNavbar] = useState(true);
   const [isActive, setIsActive] = useState(true);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
-  function handleBannerFile(e) {
-    const file = e.target.files?.[0];
+  async function handleBannerFile(e) {
+    const input = e.target;
+    const file = input?.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      alert("Ukuran gambar maksimal 2 MB.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setBannerImage(reader.result);
+
+    setIsUploading(true);
+    try {
+      const result = await uploadAdminMedia(file, {
+        maxImageBytes: 8 * 1024 * 1024,
+        maxImageWidth: 1600,
+        imageQuality: 0.78,
+      });
+      if (result.kind !== "image") {
+        throw new Error("Pilih file gambar (JPG, PNG, WEBP, atau GIF).");
       }
-    };
-    reader.readAsDataURL(file);
+      setBannerImage(result.url);
+      emitFlash(
+        "success",
+        result.compressed
+          ? "Gambar banner berhasil dikompresi dan siap disimpan."
+          : "Gambar banner berhasil dimuat."
+      );
+    } catch (err) {
+      emitFlash("error", err?.message || "Gagal memproses gambar banner.");
+    } finally {
+      setIsUploading(false);
+      if (input) input.value = "";
+    }
   }
 
   function handleSubmit(e) {
     e.preventDefault();
     const cleanTitle = title.trim();
     const cleanContent = content.trim();
-    if (!cleanTitle || !cleanContent) return;
-
-    const finalSlug = toSlug(slug || cleanTitle) || `halaman-${Date.now()}`;
-    const current = loadSiteData();
-    const existingPages = Array.isArray(current.customPages)
-      ? current.customPages
-      : [];
-    const nextPageId =
-      existingPages.reduce((max, p) => Math.max(max, Number(p.id) || 0), 0) + 1;
-
-    const newPage = {
-      id: nextPageId,
-      title: cleanTitle,
-      slug: finalSlug,
-      eyebrow: eyebrow.trim(),
-      subtitle: subtitle.trim(),
-      banner_image: bannerImage,
-      content,
-      is_active: isActive,
-    };
-
-    let nextMenus = Array.isArray(current.navMenus) ? current.navMenus : [];
-    if (addToNavbar) {
-      const targetUrl = `/halaman/${finalSlug}`;
-      const alreadyExists = nextMenus.some((m) => m.url === targetUrl);
-      if (!alreadyExists) {
-        const nextMenuId =
-          nextMenus.reduce((max, m) => Math.max(max, Number(m.id) || 0), 0) + 1;
-        nextMenus = [
-          ...nextMenus,
-          {
-            id: nextMenuId,
-            label: cleanTitle,
-            url: targetUrl,
-            sort_order: nextMenus.length + 1,
-            is_button: false,
-            is_active: isActive,
-          },
-        ];
-      }
-    }
-
-    const ok = saveSiteData({
-      ...current,
-      customPages: [...existingPages, newPage],
-      navMenus: nextMenus,
-    });
-
-    if (!ok) {
-      alert(
-        "Gagal menyimpan halaman baru. Kemungkinan ukuran gambar melebihi batas localStorage browser."
-      );
+    if (!cleanTitle || !cleanContent) {
+      emitFlash("error", "Judul halaman dan isi konten wajib diisi.");
       return;
     }
 
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Halaman baru berhasil dibuat.",
-      })
-    );
-    router.push("/admin/settings");
+    setIsSaving(true);
+    try {
+      const current = loadSiteData();
+      const existingPages = Array.isArray(current.customPages)
+        ? current.customPages
+        : [];
+
+      const baseSlug = toSlug(slug || cleanTitle) || `halaman-${Date.now()}`;
+      const finalSlug = ensureUniqueSlug(baseSlug, existingPages);
+
+      const nextPageId =
+        existingPages.reduce((max, p) => Math.max(max, Number(p.id) || 0), 0) +
+        1;
+
+      const newPage = {
+        id: nextPageId,
+        title: cleanTitle,
+        slug: finalSlug,
+        eyebrow: eyebrow.trim(),
+        subtitle: subtitle.trim(),
+        banner_image: bannerImage,
+        content,
+        is_active: isActive,
+      };
+
+      let nextMenus = Array.isArray(current.navMenus) ? current.navMenus : [];
+      if (addToNavbar) {
+        const targetUrl = `/halaman/${finalSlug}`;
+        const alreadyExists = nextMenus.some((m) => m.url === targetUrl);
+        if (!alreadyExists) {
+          const nextMenuId =
+            nextMenus.reduce((max, m) => Math.max(max, Number(m.id) || 0), 0) +
+            1;
+          nextMenus = [
+            ...nextMenus,
+            {
+              id: nextMenuId,
+              label: cleanTitle,
+              url: targetUrl,
+              sort_order: nextMenus.length + 1,
+              is_button: false,
+              is_active: isActive,
+            },
+          ];
+        }
+      }
+
+      const ok = saveSiteData({
+        ...current,
+        customPages: [...existingPages, newPage],
+        navMenus: nextMenus,
+      });
+
+      if (!ok) {
+        emitFlash(
+          "error",
+          "Gagal menyimpan halaman baru. Kemungkinan ukuran gambar melebihi batas localStorage browser."
+        );
+        return;
+      }
+
+      emitFlash("success", "Halaman baru berhasil dibuat.");
+      router.push("/admin/settings");
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   return (
@@ -166,7 +218,7 @@ export default function AdminSettingsPageCreate() {
               </div>
               <div className="col-12">
                 <label className="form-label d-block">
-                  Gambar Banner (Opsional — maks. 2 MB)
+                  Gambar Banner (Opsional — otomatis dikompresi)
                 </label>
                 {bannerImage && (
                   <div className="mb-2 d-flex align-items-start gap-2">
@@ -175,10 +227,15 @@ export default function AdminSettingsPageCreate() {
                       alt="Preview Banner"
                       className="img-thumbnail"
                       style={{ width: 180, height: 100, objectFit: "cover" }}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = FALLBACK_BANNER;
+                      }}
                     />
                     <button
                       type="button"
                       className="btn btn-sm btn-outline-danger"
+                      disabled={isUploading || isSaving}
                       onClick={() => setBannerImage("")}
                     >
                       Hapus Banner
@@ -188,9 +245,15 @@ export default function AdminSettingsPageCreate() {
                 <input
                   type="file"
                   accept="image/*"
+                  disabled={isUploading || isSaving}
                   className="form-control"
                   onChange={handleBannerFile}
                 />
+                {isUploading && (
+                  <div className="form-text text-primary">
+                    Memproses dan mengompresi gambar banner...
+                  </div>
+                )}
               </div>
               <div className="col-12">
                 <label className="form-label">
@@ -238,8 +301,12 @@ export default function AdminSettingsPageCreate() {
             </div>
 
             <div className="mt-4 pt-3 border-top d-flex gap-2">
-              <button type="submit" className="btn btn-primary">
-                Simpan Halaman
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={isUploading || isSaving}
+              >
+                {isSaving ? "Menyimpan..." : "Simpan Halaman"}
               </button>
               <Link href="/admin/settings" className="btn btn-secondary">
                 Batal

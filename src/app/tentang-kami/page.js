@@ -4,6 +4,23 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import { DEFAULT_SITE_DATA, loadSiteData } from "@/data/siteStore";
 
+const FALLBACK_MAP_BG = "/images/world-map.png";
+
+function toSafeCssUrl(rawUrl, fallback = FALLBACK_MAP_BG) {
+  const value = String(rawUrl || "").trim();
+  if (!value) return `url("${fallback}")`;
+  if (
+    value.startsWith("/") ||
+    value.startsWith("https://") ||
+    value.startsWith("http://") ||
+    value.startsWith("data:image/")
+  ) {
+    const escaped = value.replace(/"/g, "%22").replace(/\r|\n/g, "");
+    return `url("${escaped}")`;
+  }
+  return `url("${fallback}")`;
+}
+
 export default function AboutPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
   const wrapperRef = useRef(null);
@@ -12,17 +29,24 @@ export default function AboutPage() {
   const topRightRef = useRef(null);
 
   useEffect(() => {
-    setData(loadSiteData());
-    const onUpdate = () => setData(loadSiteData());
-    window.addEventListener("ptvisaindo:data-updated", onUpdate);
-    return () => window.removeEventListener("ptvisaindo:data-updated", onUpdate);
+    const syncData = () => setData(loadSiteData());
+    syncData();
+    window.addEventListener("ptvisaindo:data-updated", syncData);
+    window.addEventListener("storage", syncData);
+    return () => {
+      window.removeEventListener("ptvisaindo:data-updated", syncData);
+      window.removeEventListener("storage", syncData);
+    };
   }, []);
 
-  const s = data.settings;
-  const txt = (key, fallback = "") => s[key] ?? fallback;
+  const s = data?.settings || {};
+  const txt = (key, fallback = "") =>
+    s[key] !== undefined && s[key] !== "" ? s[key] : fallback;
 
   const headOfficeCity = txt("contact_head_city", "Singapore");
-  const branchesBgUrl = txt("contact_branches_bg", "/images/world-map.png");
+  const branchesBgCss = toSafeCssUrl(
+    txt("contact_branches_bg", FALLBACK_MAP_BG)
+  );
 
   const orderedKeywords = [
     "singapore",
@@ -34,13 +58,17 @@ export default function AboutPage() {
     "vietnam",
   ];
 
-  const activeBranches = (data.branches || []).filter(
-    (b) => b.is_active !== false
-  );
+  const activeBranches = (
+    Array.isArray(data?.branches) ? data.branches : []
+  ).filter((b) => b.is_active !== false);
 
   const sortedBranches = [...activeBranches].sort((a, b) => {
-    const labelA = `${a.display_city || ""} ${a.city || ""} ${a.name || ""}`.toLowerCase();
-    const labelB = `${b.display_city || ""} ${b.city || ""} ${b.name || ""}`.toLowerCase();
+    const labelA = `${a.display_city || ""} ${a.city || ""} ${
+      a.name || ""
+    }`.toLowerCase();
+    const labelB = `${b.display_city || ""} ${b.city || ""} ${
+      b.name || ""
+    }`.toLowerCase();
     const idxA = orderedKeywords.findIndex((k) => labelA.includes(k));
     const idxB = orderedKeywords.findIndex((k) => labelB.includes(k));
     return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
@@ -52,6 +80,7 @@ export default function AboutPage() {
           const isHead = Boolean(branch.is_head_office);
           const label = branch.display_city || branch.city || branch.name;
           return {
+            id: branch.id,
             title: `${isHead ? "Kantor Pusat " : "Kantor Cabang "}${label}`,
             badge: isHead
               ? txt("about_head_office_badge", "Kantor Pusat")
@@ -61,11 +90,13 @@ export default function AboutPage() {
         })
       : [
           {
+            id: "default-head",
             title: `Kantor Pusat ${headOfficeCity}`,
             badge: txt("about_head_office_badge", "Kantor Pusat"),
             is_head: true,
           },
           {
+            id: "default-india",
             title: "Kantor Cabang India",
             badge: txt("about_branch_badge", "Kantor Cabang"),
             is_head: false,
@@ -77,20 +108,24 @@ export default function AboutPage() {
       ? sortedBranches.slice(2).map((branch) => {
           const label = branch.display_city || branch.city || branch.name;
           return {
+            id: branch.id,
             title: `Kantor Cabang ${label}`,
             badge: txt("about_branch_badge", "Kantor Cabang"),
           };
         })
       : [
           {
+            id: "default-id",
             title: "Kantor Cabang Indonesia",
             badge: txt("about_branch_badge", "Kantor Cabang"),
           },
           {
+            id: "default-sh",
             title: "Kantor Cabang Shanghai",
             badge: txt("about_branch_badge", "Kantor Cabang"),
           },
           {
+            id: "default-vn",
             title: "Kantor Cabang Vietnam",
             badge: txt("about_branch_badge", "Kantor Cabang"),
           },
@@ -182,9 +217,17 @@ export default function AboutPage() {
     drawAboutNetwork();
     window.addEventListener("resize", drawAboutNetwork);
     const timer = setTimeout(drawAboutNetwork, 700);
+
+    let observer;
+    if (typeof ResizeObserver !== "undefined" && wrapperRef.current) {
+      observer = new ResizeObserver(drawAboutNetwork);
+      observer.observe(wrapperRef.current);
+    }
+
     return () => {
       window.removeEventListener("resize", drawAboutNetwork);
       clearTimeout(timer);
+      if (observer) observer.disconnect();
     };
   }, [drawAboutNetwork, topOffices.length, bottomOffices.length]);
 
@@ -251,7 +294,11 @@ export default function AboutPage() {
           {/* PROFIL PERUSAHAAN */}
           <div className="row g-4 align-items-center mb-5">
             <div className="col-lg-6">
-              <div className="info-card h-100" data-aos="fade-up" data-aos-delay="0">
+              <div
+                className="info-card h-100"
+                data-aos="fade-up"
+                data-aos-delay="0"
+              >
                 <span className="eyebrow">
                   {txt("about_profile_eyebrow", "Profil Perusahaan")}
                 </span>
@@ -310,7 +357,11 @@ export default function AboutPage() {
           {/* VISI & MISI */}
           <div className="row g-4 mb-5">
             <div className="col-md-6">
-              <div className="info-card h-100" data-aos="fade-up" data-aos-delay="0">
+              <div
+                className="info-card h-100"
+                data-aos="fade-up"
+                data-aos-delay="0"
+              >
                 <div className="icon-box">
                   <i
                     className={`bi ${txt("about_vision_icon", "bi-eye")}`}
@@ -358,7 +409,7 @@ export default function AboutPage() {
           <div
             className="pt-3 photo-section"
             id="jaringan-kantor"
-            style={{ backgroundImage: `url('${branchesBgUrl}')` }}
+            style={{ backgroundImage: branchesBgCss }}
           >
             <div
               className="text-center mb-4"
@@ -399,7 +450,7 @@ export default function AboutPage() {
               <div className="row g-3 g-md-5 justify-content-center about-network-row about-top-row">
                 {topOffices.map((office, idx) => (
                   <div
-                    key={idx}
+                    key={office.id ?? idx}
                     className="col-6 col-md-4"
                     data-aos="fade-up"
                     data-aos-delay={idx * 100}
@@ -437,7 +488,7 @@ export default function AboutPage() {
                 <div className="row g-2 g-md-4 justify-content-center about-network-row">
                   {bottomOffices.map((office, idx) => (
                     <div
-                      key={idx}
+                      key={office.id ?? idx}
                       className="col-4"
                       data-aos="fade-up"
                       data-aos-delay={(idx + 2) * 100}

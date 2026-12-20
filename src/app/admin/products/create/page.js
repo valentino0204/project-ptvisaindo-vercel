@@ -4,6 +4,18 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { loadSiteData, saveSiteData } from "@/data/siteStore";
+import { uploadAdminMedia } from "@/lib/uploadMedia";
+
+function emitFlash(type, detail) {
+  window.dispatchEvent(
+    new CustomEvent(
+      type === "error"
+        ? "ptvisaindo:flash-error"
+        : "ptvisaindo:flash-success",
+      { detail }
+    )
+  );
+}
 
 export default function AdminProductsCreatePage() {
   const router = useRouter();
@@ -13,62 +25,88 @@ export default function AdminProductsCreatePage() {
   const [sortOrder, setSortOrder] = useState(0);
   const [image, setImage] = useState("");
   const [isActive, setIsActive] = useState(true);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
-  function handleImageFile(e) {
-    const file = e.target.files?.[0];
+  async function handleImageFile(e) {
+    const input = e.target;
+    const file = input?.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      alert("Ukuran gambar maksimal 2 MB.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setImage(reader.result);
+
+    setIsUploading(true);
+    try {
+      const result = await uploadAdminMedia(file, {
+        maxImageBytes: 8 * 1024 * 1024,
+        maxImageWidth: 1280,
+        imageQuality: 0.78,
+      });
+      if (result.kind !== "image") {
+        throw new Error("Pilih file gambar (JPG, PNG, WEBP, atau GIF).");
       }
-    };
-    reader.readAsDataURL(file);
+      setImage(result.url);
+      emitFlash(
+        "success",
+        result.compressed
+          ? "Gambar produk berhasil dikompresi dan siap disimpan."
+          : "Gambar produk berhasil dimuat."
+      );
+    } catch (err) {
+      emitFlash("error", err?.message || "Gagal memproses gambar.");
+    } finally {
+      setIsUploading(false);
+      if (input) input.value = "";
+    }
   }
 
   function handleSubmit(e) {
     e.preventDefault();
     const cleanTitle = title.trim();
-    if (!cleanTitle) return;
-
-    const current = loadSiteData();
-    const existing = Array.isArray(current.products) ? current.products : [];
-    const nextId =
-      existing.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) +
-      1;
-
-    const newProduct = {
-      id: nextId,
-      title: cleanTitle,
-      description: description.trim(),
-      secondary_description: secondaryDescription.trim(),
-      sort_order: Math.max(0, Number(sortOrder) || 0),
-      image,
-      is_active: isActive,
-    };
-
-    const ok = saveSiteData({
-      ...current,
-      products: [...existing, newProduct],
-    });
-
-    if (!ok) {
-      alert(
-        "Gagal menyimpan produk. Kemungkinan ukuran gambar melebihi batas localStorage browser."
-      );
+    if (!cleanTitle) {
+      emitFlash("error", "Nama produk wajib diisi.");
       return;
     }
 
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Produk baru berhasil ditambahkan.",
-      })
-    );
-    router.push("/admin/products");
+    setIsSaving(true);
+    try {
+      const current = loadSiteData();
+      const existing = Array.isArray(current.products) ? current.products : [];
+      const nextId =
+        existing.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) +
+        1;
+
+      const parsedSort = Number(sortOrder);
+      const safeSortOrder = Number.isFinite(parsedSort)
+        ? Math.max(0, parsedSort)
+        : 0;
+
+      const newProduct = {
+        id: nextId,
+        title: cleanTitle,
+        description: description.trim(),
+        secondary_description: secondaryDescription.trim(),
+        sort_order: safeSortOrder,
+        image,
+        is_active: isActive,
+      };
+
+      const ok = saveSiteData({
+        ...current,
+        products: [...existing, newProduct],
+      });
+
+      if (!ok) {
+        emitFlash(
+          "error",
+          "Gagal menyimpan produk. Kemungkinan ukuran gambar melebihi batas localStorage browser."
+        );
+        return;
+      }
+
+      emitFlash("success", "Produk baru berhasil ditambahkan.");
+      router.push("/admin/products");
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   return (
@@ -146,21 +184,31 @@ export default function AdminProductsCreatePage() {
 
             <div className="mb-3">
               <label htmlFor="image" className="form-label">
-                Gambar Produk (JPG, JPEG, PNG, WEBP — maks. 2 MB)
+                Gambar Produk (JPG, JPEG, PNG, WEBP — otomatis dikompresi)
               </label>
               <input
                 type="file"
                 id="image"
                 accept=".jpg,.jpeg,.png,.webp,image/*"
+                disabled={isUploading || isSaving}
                 className="form-control"
                 onChange={handleImageFile}
               />
+              {isUploading && (
+                <div className="form-text text-primary">
+                  Memproses dan mengompresi gambar...
+                </div>
+              )}
               {image && (
                 <img
                   src={image}
                   alt="Preview Produk"
                   className="img-thumbnail mt-2"
                   style={{ width: 160, height: 105, objectFit: "cover" }}
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = "/images/tongkang-1.jpg";
+                  }}
                 />
               )}
             </div>
@@ -179,8 +227,13 @@ export default function AdminProductsCreatePage() {
             </div>
 
             <div className="d-flex gap-2">
-              <button type="submit" className="btn btn-primary">
-                <i className="bi bi-check-lg" /> Simpan Produk
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={isUploading || isSaving}
+              >
+                <i className="bi bi-check-lg" />{" "}
+                {isSaving ? "Menyimpan..." : "Simpan Produk"}
               </button>
               <Link href="/admin/products" className="btn btn-secondary">
                 Batal

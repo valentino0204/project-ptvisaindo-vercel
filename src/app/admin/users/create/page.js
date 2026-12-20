@@ -12,13 +12,14 @@ export default function AdminUsersCreatePage() {
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   function handleSubmit(e) {
     e.preventDefault();
     setErrorMsg("");
 
     const cleanName = name.trim();
-    const cleanEmail = email.trim();
+    const cleanEmail = email.trim().toLowerCase();
 
     if (!cleanName || !cleanEmail || !password) {
       setErrorMsg("Nama, email, dan password wajib diisi.");
@@ -33,46 +34,51 @@ export default function AdminUsersCreatePage() {
       return;
     }
 
-    const current = loadSiteData();
-    const existing = Array.isArray(current.users) ? current.users : [];
-    const emailTaken = existing.some(
-      (u) => (u.email || "").toLowerCase() === cleanEmail.toLowerCase()
-    );
-    if (emailTaken) {
-      setErrorMsg("Email sudah digunakan oleh user lain.");
-      return;
-    }
-
-    const nextId =
-      existing.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) +
-      1;
-
-    const newUser = {
-      id: nextId,
-      name: cleanName,
-      email: cleanEmail,
-      password,
-      created_at: new Date().toISOString(),
-    };
-
-    const ok = saveSiteData({
-      ...current,
-      users: [...existing, newUser],
-    });
-
-    if (!ok) {
-      setErrorMsg(
-        "Gagal menyimpan user baru. Kemungkinan kuota localStorage browser sudah penuh."
+    setIsSaving(true);
+    try {
+      const current = loadSiteData();
+      const existing = Array.isArray(current.users) ? current.users : [];
+      const emailTaken = existing.some(
+        (u) => String(u.email || "").trim().toLowerCase() === cleanEmail
       );
-      return;
-    }
+      if (emailTaken) {
+        setErrorMsg("Email sudah digunakan oleh user lain.");
+        return;
+      }
 
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "User baru berhasil ditambahkan.",
-      })
-    );
-    router.push("/admin/users");
+      const nextId =
+        existing.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) +
+        1;
+
+      const newUser = {
+        id: nextId,
+        name: cleanName,
+        email: cleanEmail,
+        password,
+        created_at: new Date().toISOString(),
+      };
+
+      const ok = saveSiteData({
+        ...current,
+        users: [...existing, newUser],
+      });
+
+      if (!ok) {
+        setErrorMsg(
+          "Gagal menyimpan user baru. Kemungkinan kuota localStorage browser sudah penuh."
+        );
+        return;
+      }
+
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "User baru berhasil ditambahkan.",
+        })
+      );
+      router.push("/admin/users");
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   return (
@@ -130,6 +136,7 @@ export default function AdminUsersCreatePage() {
                 <input
                   type="password"
                   id="password"
+                  autoComplete="new-password"
                   className="form-control"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -143,6 +150,7 @@ export default function AdminUsersCreatePage() {
                 <input
                   type="password"
                   id="password_confirmation"
+                  autoComplete="new-password"
                   className="form-control"
                   value={passwordConfirmation}
                   onChange={(e) => setPasswordConfirmation(e.target.value)}
@@ -152,8 +160,13 @@ export default function AdminUsersCreatePage() {
             </div>
 
             <div className="d-flex gap-2">
-              <button type="submit" className="btn btn-primary">
-                <i className="bi bi-check-lg me-1" /> Simpan User
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={isSaving}
+              >
+                <i className="bi bi-check-lg me-1" />{" "}
+                {isSaving ? "Menyimpan..." : "Simpan User"}
               </button>
               <Link href="/admin/users" className="btn btn-secondary">
                 Batal

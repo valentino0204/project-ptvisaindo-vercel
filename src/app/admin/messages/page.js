@@ -3,6 +3,17 @@
 import { useEffect, useState } from "react";
 import { DEFAULT_SITE_DATA, loadSiteData, saveSiteData } from "@/data/siteStore";
 
+function emitFlash(type, detail) {
+  window.dispatchEvent(
+    new CustomEvent(
+      type === "error"
+        ? "ptvisaindo:flash-error"
+        : "ptvisaindo:flash-success",
+      { detail }
+    )
+  );
+}
+
 function formatDateTime(isoString) {
   if (!isoString) return { dateStr: "-", timeStr: "-" };
   const d = new Date(isoString);
@@ -53,21 +64,20 @@ export default function AdminMessagesPage() {
   function markAsRead(id) {
     const latest = loadSiteData();
     const updatedMessages = (latest.messages || []).map((m) =>
-      m.id === id ? { ...m, is_read: true } : m
+      String(m.id) === String(id) ? { ...m, is_read: true } : m
     );
     const updated = { ...latest, messages: updatedMessages };
 
-    if (saveSiteData(updated)) {
-      setData(updated);
-      setSelectedMessage((prev) =>
-        prev && prev.id === id ? { ...prev, is_read: true } : prev
-      );
-      window.dispatchEvent(
-        new CustomEvent("ptvisaindo:flash-success", {
-          detail: "Pesan ditandai sudah dibaca.",
-        })
-      );
+    if (!saveSiteData(updated)) {
+      emitFlash("error", "Gagal memperbarui status pesan.");
+      return;
     }
+
+    setData(updated);
+    setSelectedMessage((prev) =>
+      prev && String(prev.id) === String(id) ? { ...prev, is_read: true } : prev
+    );
+    emitFlash("success", "Pesan ditandai sudah dibaca.");
   }
 
   function openDetailModal(msg) {
@@ -80,20 +90,21 @@ export default function AdminMessagesPage() {
   function handleDelete(id) {
     if (!window.confirm("Hapus pesan ini?")) return;
     const latest = loadSiteData();
-    const updatedMessages = (latest.messages || []).filter((m) => m.id !== id);
+    const updatedMessages = (latest.messages || []).filter(
+      (m) => String(m.id) !== String(id)
+    );
     const updated = { ...latest, messages: updatedMessages };
 
-    if (saveSiteData(updated)) {
-      setData(updated);
-      if (selectedMessage && selectedMessage.id === id) {
-        setSelectedMessage(null);
-      }
-      window.dispatchEvent(
-        new CustomEvent("ptvisaindo:flash-success", {
-          detail: "Pesan masuk berhasil dihapus.",
-        })
-      );
+    if (!saveSiteData(updated)) {
+      emitFlash("error", "Gagal menghapus pesan masuk.");
+      return;
     }
+
+    setData(updated);
+    if (selectedMessage && String(selectedMessage.id) === String(id)) {
+      setSelectedMessage(null);
+    }
+    emitFlash("success", "Pesan masuk berhasil dihapus.");
   }
 
   return (
@@ -163,10 +174,11 @@ export default function AdminMessagesPage() {
                   const isPusat = (msg.branch_target || "")
                     .toLowerCase()
                     .includes("pusat");
+                  const rawMessage = msg.message || "";
                   const preview =
-                    (msg.message || "").length > 120
-                      ? `${msg.message.slice(0, 120)}...`
-                      : msg.message || "";
+                    rawMessage.length > 120
+                      ? `${rawMessage.slice(0, 120)}...`
+                      : rawMessage;
 
                   return (
                     <tr
@@ -288,6 +300,8 @@ export default function AdminMessagesPage() {
       {selectedMessage && (
         <div
           className="modal fade show d-block"
+          role="dialog"
+          aria-modal="true"
           tabIndex={-1}
           style={{ backgroundColor: "rgba(0,0,0,0.5)" }}
         >
@@ -300,6 +314,7 @@ export default function AdminMessagesPage() {
                 <button
                   type="button"
                   className="btn-close"
+                  aria-label="Tutup"
                   onClick={() => setSelectedMessage(null)}
                 />
               </div>
@@ -341,7 +356,7 @@ export default function AdminMessagesPage() {
                   className="p-3 bg-light rounded border"
                   style={{ whiteSpace: "pre-line" }}
                 >
-                  {selectedMessage.message}
+                  {selectedMessage.message || "-"}
                 </div>
               </div>
               <div className="modal-footer">

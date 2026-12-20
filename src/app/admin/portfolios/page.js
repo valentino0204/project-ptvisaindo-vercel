@@ -8,9 +8,21 @@ import {
   saveSiteData,
 } from "@/data/siteStore";
 
+function emitFlash(type, detail) {
+  window.dispatchEvent(
+    new CustomEvent(
+      type === "error"
+        ? "ptvisaindo:flash-error"
+        : "ptvisaindo:flash-success",
+      { detail }
+    )
+  );
+}
+
 export default function AdminPortfoliosIndexPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
   const [formSettings, setFormSettings] = useState(DEFAULT_SITE_DATA.settings);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     const syncData = () => {
@@ -41,46 +53,50 @@ export default function AdminPortfoliosIndexPage() {
   function handleDeletePortfolio(id) {
     if (!window.confirm("Yakin ingin menghapus data portofolio ini?")) return;
     const latest = loadSiteData();
-    const nextPortfolios = (latest.portfolios || []).filter((p) => p.id !== id);
+    const nextPortfolios = (latest.portfolios || []).filter(
+      (p) => String(p.id) !== String(id)
+    );
     const updated = { ...latest, portfolios: nextPortfolios };
 
-    if (saveSiteData(updated)) {
-      setData(updated);
-      window.dispatchEvent(
-        new CustomEvent("ptvisaindo:flash-success", {
-          detail: "Data portofolio berhasil dihapus.",
-        })
-      );
-    }
-  }
-
-  function handleSavePageContent(e) {
-    e.preventDefault();
-    const latest = loadSiteData();
-    const updatedSettings = {
-      ...DEFAULT_SITE_DATA.settings,
-      ...(latest.settings || {}),
-      ...formSettings,
-    };
-    const updated = {
-      ...latest,
-      settings: updatedSettings,
-    };
-
     if (!saveSiteData(updated)) {
-      alert(
-        "Gagal menyimpan pengaturan. Kemungkinan kuota localStorage browser sudah penuh."
-      );
+      emitFlash("error", "Gagal menghapus data portofolio dari browser.");
       return;
     }
 
     setData(updated);
-    setFormSettings(updatedSettings);
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Pengaturan halaman Portofolio berhasil disimpan.",
-      })
-    );
+    emitFlash("success", "Data portofolio berhasil dihapus.");
+  }
+
+  function handleSavePageContent(e) {
+    e.preventDefault();
+    setIsSaving(true);
+
+    try {
+      const latest = loadSiteData();
+      const updatedSettings = {
+        ...DEFAULT_SITE_DATA.settings,
+        ...(latest.settings || {}),
+        ...formSettings,
+      };
+      const updated = {
+        ...latest,
+        settings: updatedSettings,
+      };
+
+      if (!saveSiteData(updated)) {
+        emitFlash(
+          "error",
+          "Gagal menyimpan pengaturan. Kemungkinan kuota localStorage browser sudah penuh."
+        );
+        return;
+      }
+
+      setData(updated);
+      setFormSettings(updatedSettings);
+      emitFlash("success", "Pengaturan halaman Portofolio berhasil disimpan.");
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   const portfolios = [...(data.portfolios || [])].sort(
@@ -130,9 +146,13 @@ export default function AdminPortfoliosIndexPage() {
                       {portfolio.image ? (
                         <img
                           src={portfolio.image}
-                          alt={portfolio.title}
+                          alt={portfolio.title || "Portofolio"}
                           className="img-thumbnail"
                           style={{ width: 90, height: 60, objectFit: "cover" }}
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = "/images/tongkang-1.jpg";
+                          }}
                         />
                       ) : (
                         <span className="text-muted">-</span>
@@ -307,9 +327,15 @@ export default function AdminPortfoliosIndexPage() {
               </div>
             </div>
 
-            <button type="submit" className="btn btn-primary">
-              <i className="bi bi-check-lg me-1" /> Simpan Pengaturan Halaman
-              Portofolio
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={isSaving}
+            >
+              <i className="bi bi-check-lg me-1" />{" "}
+              {isSaving
+                ? "Menyimpan..."
+                : "Simpan Pengaturan Halaman Portofolio"}
             </button>
           </form>
         </div>

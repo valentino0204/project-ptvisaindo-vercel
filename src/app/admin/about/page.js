@@ -1,17 +1,40 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { DEFAULT_SITE_DATA, loadSiteData, saveSiteData } from "@/data/siteStore";
 
+function emitFlash(type, message) {
+  window.dispatchEvent(
+    new CustomEvent(
+      type === "error"
+        ? "ptvisaindo:flash-error"
+        : "ptvisaindo:flash-success",
+      { detail: message }
+    )
+  );
+}
+
 export default function AdminAboutIndexPage() {
-  const initialData = loadSiteData();
-  const [data, setData] = useState(initialData);
   const [activeTab, setActiveTab] = useState("ab-header");
+  const [isSaving, setIsSaving] = useState(false);
   const [formSettings, setFormSettings] = useState(() => ({
     ...DEFAULT_SITE_DATA.settings,
-    ...(initialData.settings || {}),
   }));
+
+  useEffect(() => {
+    const syncFromStore = () => {
+      const current = loadSiteData();
+      setFormSettings({
+        ...DEFAULT_SITE_DATA.settings,
+        ...(current.settings || {}),
+      });
+    };
+
+    syncFromStore();
+    window.addEventListener("storage", syncFromStore);
+    return () => window.removeEventListener("storage", syncFromStore);
+  }, []);
 
   const val = (key, fallback = "") =>
     formSettings[key] !== undefined ? formSettings[key] : fallback;
@@ -22,24 +45,30 @@ export default function AdminAboutIndexPage() {
 
   function handleSubmit(e) {
     e.preventDefault();
-    const latest = loadSiteData();
-    const updated = {
-      ...latest,
-      settings: {
+    setIsSaving(true);
+
+    try {
+      const latest = loadSiteData();
+      const normalizedSettings = {
         ...DEFAULT_SITE_DATA.settings,
         ...(latest.settings || {}),
         ...formSettings,
-      },
-    };
+      };
 
-    const ok = saveSiteData(updated);
-    if (ok) {
-      setData(updated);
-      window.dispatchEvent(
-        new CustomEvent("ptvisaindo:flash-success", {
-          detail: "Perubahan halaman Tentang Kami berhasil disimpan.",
-        })
-      );
+      const updated = {
+        ...latest,
+        settings: normalizedSettings,
+      };
+
+      const ok = saveSiteData(updated);
+      if (ok) {
+        setFormSettings(normalizedSettings);
+        emitFlash("success", "Perubahan halaman Tentang Kami berhasil disimpan.");
+      } else {
+        emitFlash("error", "Gagal menyimpan perubahan halaman Tentang Kami.");
+      }
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -57,10 +86,7 @@ export default function AdminAboutIndexPage() {
           <Link href="/admin/about/create" className="btn btn-success btn-sm">
             <i className="bi bi-plus-lg me-1" /> Tambah Bagian
           </Link>
-          <Link
-            href="/admin/about/1/edit"
-            className="btn btn-outline-primary btn-sm"
-          >
+          <Link href="/admin/about/edit" className="btn btn-outline-primary btn-sm">
             <i className="bi bi-pencil-square me-1" /> Edit Ringkas
           </Link>
           <Link
@@ -449,9 +475,15 @@ export default function AdminAboutIndexPage() {
             )}
 
             <div className="mt-4 pt-3 border-top">
-              <button type="submit" className="btn btn-primary">
-                <i className="bi bi-check-lg me-1" /> Simpan Perubahan Tentang
-                Kami
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={isSaving}
+              >
+                <i className="bi bi-check-lg me-1" />{" "}
+                {isSaving
+                  ? "Menyimpan..."
+                  : "Simpan Perubahan Tentang Kami"}
               </button>
             </div>
           </form>

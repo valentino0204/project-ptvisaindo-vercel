@@ -4,31 +4,49 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { DEFAULT_SITE_DATA, loadSiteData } from "@/data/siteStore";
 
+function getPrefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 function AnimatedStat({ target, suffix }) {
-  const [val, setVal] = useState(0);
+  const prefersReduced = getPrefersReducedMotion();
+  const [val, setVal] = useState(() => (prefersReduced ? target : 0));
   const elRef = useRef(null);
 
   useEffect(() => {
+    if (prefersReduced) return;
+
     const node = elRef.current;
     if (!node) return;
+
     let frameId;
+    let triggered = false;
+
+    const runAnimation = () => {
+      const duration = 1200;
+      const startTime = performance.now();
+      const update = (now) => {
+        const progress = Math.min((now - startTime) / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        setVal(Math.round(eased * target));
+        if (progress < 1) {
+          frameId = requestAnimationFrame(update);
+        } else {
+          setVal(target);
+        }
+      };
+      frameId = requestAnimationFrame(update);
+    };
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting) {
-          const duration = 1200;
-          const startTime = performance.now();
-          const update = (now) => {
-            const progress = Math.min((now - startTime) / duration, 1);
-            const eased = 1 - Math.pow(1 - progress, 3);
-            setVal(Math.round(eased * target));
-            if (progress < 1) {
-              frameId = requestAnimationFrame(update);
-            } else {
-              setVal(target);
-            }
-          };
-          frameId = requestAnimationFrame(update);
+        if (entries[0].isIntersecting && !triggered) {
+          triggered = true;
+          runAnimation();
           observer.unobserve(node);
         }
       },
@@ -40,7 +58,7 @@ function AnimatedStat({ target, suffix }) {
       observer.disconnect();
       if (frameId) cancelAnimationFrame(frameId);
     };
-  }, [target]);
+  }, [prefersReduced, target]);
 
   return (
     <div ref={elRef} className="portfolio-stat notranslate">
@@ -50,18 +68,43 @@ function AnimatedStat({ target, suffix }) {
   );
 }
 
+function PortfolioCardImage({ src, alt, category }) {
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <div className="portfolio-img">
+      {src && !failed ? (
+        <img
+          src={src}
+          alt={alt || "Portofolio PT Visa Indo"}
+          loading="lazy"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <i className="bi bi-box-seam" />
+      )}
+      <span className="portfolio-tag">{category || "Portofolio"}</span>
+    </div>
+  );
+}
+
 export default function PortfolioPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
 
   useEffect(() => {
-    setData(loadSiteData());
-    const onUpdate = () => setData(loadSiteData());
-    window.addEventListener("ptvisaindo:data-updated", onUpdate);
-    return () => window.removeEventListener("ptvisaindo:data-updated", onUpdate);
+    const syncData = () => setData(loadSiteData());
+    syncData();
+    window.addEventListener("ptvisaindo:data-updated", syncData);
+    window.addEventListener("storage", syncData);
+    return () => {
+      window.removeEventListener("ptvisaindo:data-updated", syncData);
+      window.removeEventListener("storage", syncData);
+    };
   }, []);
 
-  const s = data.settings;
-  const txt = (key, fallback = "") => s[key] ?? fallback;
+  const s = data?.settings || {};
+  const txt = (key, fallback = "") =>
+    s[key] !== undefined && s[key] !== "" ? s[key] : fallback;
 
   const stats = [1, 2, 3, 4].map((num) => ({
     target:
@@ -85,9 +128,9 @@ export default function PortfolioPage() {
     ),
   }));
 
-  const portfolios = (data.portfolios || []).filter(
-    (p) => p.is_active !== false
-  );
+  const portfolios = (
+    Array.isArray(data?.portfolios) ? data.portfolios : []
+  ).filter((p) => p.is_active !== false);
 
   return (
     <>
@@ -181,7 +224,11 @@ export default function PortfolioPage() {
                 data-aos-delay={index * 100}
               >
                 <div className="info-card h-100">
-                  <AnimatedStat target={stat.target} suffix={stat.suffix} />
+                  <AnimatedStat
+                    key={`${index}-${stat.target}`}
+                    target={stat.target}
+                    suffix={stat.suffix}
+                  />
                   <p className="mb-0">{stat.label}</p>
                 </div>
               </div>
@@ -192,26 +239,18 @@ export default function PortfolioPage() {
             {portfolios.length > 0 ? (
               portfolios.map((portfolio, index) => (
                 <div
-                  key={portfolio.id || index}
+                  key={portfolio.id ?? index}
                   className="col-md-6 col-lg-4"
                   data-aos="fade-up"
                   data-aos-delay={(index % 3) * 100}
                 >
                   <article className="portfolio-card">
-                    <div className="portfolio-img">
-                      {portfolio.image ? (
-                        <img
-                          src={portfolio.image}
-                          alt={portfolio.title}
-                          loading="lazy"
-                        />
-                      ) : (
-                        <i className="bi bi-box-seam" />
-                      )}
-                      <span className="portfolio-tag">
-                        {portfolio.category || "Portofolio"}
-                      </span>
-                    </div>
+                    <PortfolioCardImage
+                      key={`${portfolio.id ?? index}-${portfolio.image || ""}`}
+                      src={portfolio.image}
+                      alt={portfolio.title}
+                      category={portfolio.category}
+                    />
                     <div className="portfolio-body">
                       <small className="text-muted">
                         {portfolio.year || "2026"}

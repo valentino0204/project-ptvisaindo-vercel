@@ -3,6 +3,11 @@ import { companyConfig } from "./company";
 const PLACEHOLDER_ADDRESS_PATTERN = /alamat lengkap/i;
 const PLACEHOLDER_WA_NUMBERS = new Set(["628123456789", "+628123456789"]);
 
+export const STORAGE_KEY = "ptvisaindo_site_data_v1";
+export const CURRENT_USER_KEY = "ptvisaindo_current_user_v1";
+export const ANALYTICS_KEY = "ptvisaindo_analytics_v1";
+export const VISITOR_KEY = "ptvisaindo_visitor_id";
+
 function isValidBranchAddress(address) {
   return (
     typeof address === "string" &&
@@ -35,6 +40,7 @@ const defaultBranches = [
     whatsapp: sanitizeWhatsapp(companyConfig.head_office.whatsapp),
     email: companyConfig.head_office.email || "",
     map_query: companyConfig.head_office.map_query || "",
+    sort_order: 1,
     is_head_office: true,
     is_active: true,
   },
@@ -49,6 +55,7 @@ const defaultBranches = [
     whatsapp: sanitizeWhatsapp(b.whatsapp),
     email: b.email || "",
     map_query: b.map_query || "",
+    sort_order: idx + 2,
     is_head_office: false,
     is_active: true,
   })),
@@ -253,11 +260,11 @@ export const DEFAULT_SITE_DATA = {
     contact_office1_title: "Area Penerimaan Tamu",
     contact_office1_desc:
       "Lingkungan kerja profesional untuk menyambut mitra bisnis dan klien.",
-    contact_office2_image: "/images/office/kantor-ruang-kerja.jpg",
+    contact_office2_image: "/images/office/ruang-rapat-1.jpg",
     contact_office2_title: "Ruang Operasional & Koordinasi",
     contact_office2_desc:
       "Pusat koordinasi perdagangan dan pemantauan distribusi harian.",
-    contact_office3_image: "/images/office/kantor-meeting.jpg",
+    contact_office3_image: "/images/office/ruang-rapat-2.jpg",
     contact_office3_title: "Ruang Pertemuan Bisnis",
     contact_office3_desc:
       "Fasilitas diskusi strategis untuk perencanaan kemitraan jangka panjang.",
@@ -265,13 +272,16 @@ export const DEFAULT_SITE_DATA = {
     contact_address: headOfficeAddress,
     contact_email: headOfficeEmail,
     contact_whatsapp: headOfficeWhatsapp,
-    contact_map_embed:
-      "https://www.google.com/maps?q=" +
-      encodeURIComponent(headOfficeAddress) +
-      "&output=embed",
-    contact_map_link:
-      "https://www.google.com/maps/search/?api=1&query=" +
-      encodeURIComponent(headOfficeAddress),
+    contact_map_embed: headOfficeAddress
+      ? `https://www.google.com/maps?q=${encodeURIComponent(
+          headOfficeAddress
+        )}&output=embed`
+      : "",
+    contact_map_link: headOfficeAddress
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+          headOfficeAddress
+        )}`
+      : "",
     contact_branches_bg: "/images/world-map.png",
     contact_branches_eyebrow: "Jaringan Kami",
     contact_branches_title: "Kantor Cabang",
@@ -396,10 +406,26 @@ export const DEFAULT_SITE_DATA = {
   messages: [],
 };
 
-const STORAGE_KEY = "ptvisaindo_site_data_v1";
-const CURRENT_USER_KEY = "ptvisaindo_current_user_v1";
-const ANALYTICS_KEY = "ptvisaindo_analytics_v1";
-const VISITOR_KEY = "ptvisaindo_visitor_id";
+export function getSiteStorageStats() {
+  if (typeof window === "undefined") return null;
+  const raw = window.localStorage.getItem(STORAGE_KEY) || "";
+  return {
+    key: STORAGE_KEY,
+    chars: raw.length,
+    approxMB: Number((raw.length / (1024 * 1024)).toFixed(2)),
+  };
+}
+
+export function resetSiteData() {
+  if (typeof window === "undefined") return false;
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+    window.dispatchEvent(new Event("ptvisaindo:data-updated"));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function loadSiteData() {
   if (typeof window === "undefined") return DEFAULT_SITE_DATA;
@@ -425,40 +451,63 @@ export function loadSiteData() {
       ),
     };
 
-    const rawBranches = Array.isArray(parsed.branches)
+    const hasBranchesArray = Array.isArray(parsed.branches);
+    const normalizedBranches = hasBranchesArray
       ? parsed.branches
-          .filter((b) => b && isValidBranchAddress(b.address))
-          .map((b) => ({
+          .filter((b) => b && typeof b === "object")
+          .map((b, idx) => ({
             ...b,
+            sort_order: b.sort_order ?? idx + 1,
             whatsapp: sanitizeWhatsapp(b.whatsapp),
           }))
-      : [];
+      : DEFAULT_SITE_DATA.branches;
 
     return {
       ...DEFAULT_SITE_DATA,
       ...parsed,
       settings: mergedSettings,
-      branches: rawBranches.length > 0 ? rawBranches : DEFAULT_SITE_DATA.branches,
+      services: Array.isArray(parsed.services)
+        ? parsed.services
+        : DEFAULT_SITE_DATA.services,
+      products: Array.isArray(parsed.products)
+        ? parsed.products
+        : DEFAULT_SITE_DATA.products,
+      portfolios: Array.isArray(parsed.portfolios)
+        ? parsed.portfolios
+        : DEFAULT_SITE_DATA.portfolios,
+      users: Array.isArray(parsed.users) ? parsed.users : DEFAULT_SITE_DATA.users,
+      messages: Array.isArray(parsed.messages)
+        ? parsed.messages
+        : DEFAULT_SITE_DATA.messages,
+      branches: normalizedBranches,
     };
   } catch {
     return DEFAULT_SITE_DATA;
   }
 }
 
-export function saveSiteData(nextData) {
+export function saveSiteData(nextData, { silentAlert = false } = {}) {
   if (typeof window === "undefined") return false;
 
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextData));
+    const serialized = JSON.stringify(nextData);
+    window.localStorage.setItem(STORAGE_KEY, serialized);
     window.dispatchEvent(new Event("ptvisaindo:data-updated"));
     return true;
   } catch (err) {
-    if (err && err.name === "QuotaExceededError") {
-      const msg =
-        "Penyimpanan browser (localStorage) penuh. Kurangi ukuran gambar/video yang diunggah atau gunakan path aset di folder public/.";
-      window.dispatchEvent(
-        new CustomEvent("ptvisaindo:flash-error", { detail: msg })
-      );
+    const isQuotaError =
+      err?.name === "QuotaExceededError" ||
+      err?.code === 22 ||
+      err?.code === 1014;
+
+    const msg = isQuotaError
+      ? "Penyimpanan browser (localStorage) penuh. Hapus media base64 lama atau gunakan URL/storage eksternal."
+      : "Gagal menyimpan data ke penyimpanan browser.";
+
+    window.dispatchEvent(
+      new CustomEvent("ptvisaindo:flash-error", { detail: msg })
+    );
+    if (!silentAlert && typeof window.alert === "function") {
       window.alert(msg);
     }
     return false;

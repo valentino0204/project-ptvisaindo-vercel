@@ -7,11 +7,27 @@ import {
   loadSiteData,
   saveSiteData,
 } from "@/data/siteStore";
+import { uploadAdminMedia } from "@/lib/uploadMedia";
+
+const DEFAULT_LOGO = "/images/logo-visa.png";
+
+function emitFlash(type, detail) {
+  window.dispatchEvent(
+    new CustomEvent(
+      type === "error"
+        ? "ptvisaindo:flash-error"
+        : "ptvisaindo:flash-success",
+      { detail }
+    )
+  );
+}
 
 export default function AdminSettingsIndexPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
   const [formSettings, setFormSettings] = useState(DEFAULT_SITE_DATA.settings);
   const [menus, setMenus] = useState([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   const [newLabel, setNewLabel] = useState("");
   const [newUrl, setNewUrl] = useState("");
@@ -50,36 +66,53 @@ export default function AdminSettingsIndexPage() {
     setFormSettings((prev) => ({ ...prev, [key]: value }));
   };
 
-  function handleLogoUpload(e) {
-    const file = e.target.files?.[0];
+  async function handleLogoUpload(e) {
+    const input = e.target;
+    const file = input?.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      alert("Ukuran logo maksimal 2 MB.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setField("site_logo", reader.result);
+
+    setIsUploading(true);
+    try {
+      const result = await uploadAdminMedia(file, {
+        maxImageBytes: 8 * 1024 * 1024,
+        maxImageWidth: 1024,
+        imageQuality: 0.85,
+      });
+      if (result.kind !== "image") {
+        throw new Error("Pilih file gambar (JPG, PNG, WEBP, atau GIF).");
       }
-    };
-    reader.readAsDataURL(file);
+      setField("site_logo", result.url);
+      emitFlash(
+        "success",
+        result.compressed
+          ? "Logo berhasil dikompresi. Klik Simpan Pengaturan Logo & Footer untuk menerapkan."
+          : "Logo berhasil dimuat. Klik Simpan Pengaturan Logo & Footer untuk menerapkan."
+      );
+    } catch (err) {
+      emitFlash("error", err?.message || "Gagal memproses logo.");
+    } finally {
+      setIsUploading(false);
+      if (input) input.value = "";
+    }
   }
 
   function handleAddMenu(e) {
     e.preventDefault();
-    if (!newLabel.trim() || !newUrl.trim()) return;
+    const cleanLabel = newLabel.trim();
+    const cleanUrl = newUrl.trim();
+    if (!cleanLabel || !cleanUrl) return;
 
     const latest = loadSiteData();
     const existingMenus = Array.isArray(latest.navMenus) ? latest.navMenus : [];
     const nextId =
       existingMenus.reduce((max, m) => Math.max(max, Number(m.id) || 0), 0) + 1;
 
+    const parsedOrder = Number(newOrder);
     const added = {
       id: nextId,
-      label: newLabel.trim(),
-      url: newUrl.trim(),
-      sort_order: Math.max(0, Number(newOrder) || 0),
+      label: cleanLabel,
+      url: cleanUrl,
+      sort_order: Number.isFinite(parsedOrder) ? Math.max(0, parsedOrder) : 0,
       is_button: newIsButton,
       is_active: newIsActive,
     };
@@ -90,7 +123,8 @@ export default function AdminSettingsIndexPage() {
     const updated = { ...latest, navMenus: nextMenus };
 
     if (!saveSiteData(updated)) {
-      alert(
+      emitFlash(
+        "error",
         "Gagal menambah menu. Kemungkinan kuota localStorage browser sudah penuh."
       );
       return;
@@ -103,38 +137,38 @@ export default function AdminSettingsIndexPage() {
     setNewOrder(nextMenus.length + 1);
     setNewIsButton(false);
     setNewIsActive(true);
-
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Menu navigasi baru berhasil ditambahkan.",
-      })
-    );
+    emitFlash("success", "Menu navigasi baru berhasil ditambahkan.");
   }
 
   function handleMenuRowChange(id, field, value) {
     setMenus((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, [field]: value } : m))
+      prev.map((m) =>
+        String(m.id) === String(id) ? { ...m, [field]: value } : m
+      )
     );
   }
 
   function handleSaveMenuRow(id) {
     const latest = loadSiteData();
     const sorted = [...menus]
-      .map((m) =>
-        m.id === id
-          ? {
-              ...m,
-              label: (m.label || "").trim(),
-              url: (m.url || "").trim(),
-              sort_order: Math.max(0, Number(m.sort_order) || 0),
-            }
-          : m
-      )
+      .map((m) => {
+        if (String(m.id) !== String(id)) return m;
+        const parsedOrder = Number(m.sort_order);
+        return {
+          ...m,
+          label: (m.label || "").trim(),
+          url: (m.url || "").trim(),
+          sort_order: Number.isFinite(parsedOrder)
+            ? Math.max(0, parsedOrder)
+            : 0,
+        };
+      })
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
     const updated = { ...latest, navMenus: sorted };
     if (!saveSiteData(updated)) {
-      alert(
+      emitFlash(
+        "error",
         "Gagal menyimpan perubahan menu. Kemungkinan kuota localStorage browser sudah penuh."
       );
       return;
@@ -142,86 +176,87 @@ export default function AdminSettingsIndexPage() {
 
     setMenus(sorted);
     setData(updated);
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Perubahan menu berhasil disimpan.",
-      })
-    );
+    emitFlash("success", "Perubahan menu berhasil disimpan.");
   }
 
   function handleDeleteMenu(id) {
     if (!window.confirm("Hapus menu ini?")) return;
     const latest = loadSiteData();
-    const filtered = (latest.navMenus || []).filter((m) => m.id !== id);
+    const filtered = (latest.navMenus || []).filter(
+      (m) => String(m.id) !== String(id)
+    );
     const updated = { ...latest, navMenus: filtered };
 
-    if (saveSiteData(updated)) {
-      setMenus(filtered);
-      setData(updated);
-      window.dispatchEvent(
-        new CustomEvent("ptvisaindo:flash-success", {
-          detail: "Menu navigasi berhasil dihapus.",
-        })
-      );
+    if (!saveSiteData(updated)) {
+      emitFlash("error", "Gagal menghapus menu dari browser.");
+      return;
     }
+
+    setMenus(filtered);
+    setData(updated);
+    emitFlash("success", "Menu navigasi berhasil dihapus.");
   }
 
   function handleDeleteCustomPage(id) {
     if (!window.confirm("Hapus halaman ini?")) return;
     const latest = loadSiteData();
-    const nextPages = (latest.customPages || []).filter((p) => p.id !== id);
+    const nextPages = (latest.customPages || []).filter(
+      (p) => String(p.id) !== String(id)
+    );
     const updated = { ...latest, customPages: nextPages };
 
-    if (saveSiteData(updated)) {
-      setData(updated);
-      window.dispatchEvent(
-        new CustomEvent("ptvisaindo:flash-success", {
-          detail: "Halaman tambahan berhasil dihapus.",
-        })
-      );
-    }
-  }
-
-  function handleSaveFooter(e) {
-    e.preventDefault();
-    const latest = loadSiteData();
-    const brandName = (
-      formSettings.site_brand_name ||
-      formSettings.site_name ||
-      "PT VISA INDO"
-    ).trim();
-
-    const updatedSettings = {
-      ...DEFAULT_SITE_DATA.settings,
-      ...(latest.settings || {}),
-      ...formSettings,
-      site_brand_name: brandName,
-      site_name: brandName,
-    };
-
-    const updated = {
-      ...latest,
-      navMenus: menus,
-      settings: updatedSettings,
-    };
-
     if (!saveSiteData(updated)) {
-      alert(
-        "Gagal menyimpan pengaturan. Kemungkinan ukuran logo melebihi batas localStorage browser."
-      );
+      emitFlash("error", "Gagal menghapus halaman tambahan.");
       return;
     }
 
     setData(updated);
-    setFormSettings(updatedSettings);
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Pengaturan logo & footer berhasil disimpan.",
-      })
-    );
+    emitFlash("success", "Halaman tambahan berhasil dihapus.");
   }
 
-  const logoPath = val("site_logo", "/images/logo-visa.png");
+  function handleSaveFooter(e) {
+    e.preventDefault();
+    setIsSaving(true);
+
+    try {
+      const latest = loadSiteData();
+      const brandName = (
+        formSettings.site_brand_name ||
+        formSettings.site_name ||
+        "PT VISA INDO"
+      ).trim();
+
+      const updatedSettings = {
+        ...DEFAULT_SITE_DATA.settings,
+        ...(latest.settings || {}),
+        ...formSettings,
+        site_brand_name: brandName,
+        site_name: brandName,
+      };
+
+      const updated = {
+        ...latest,
+        navMenus: menus,
+        settings: updatedSettings,
+      };
+
+      if (!saveSiteData(updated)) {
+        emitFlash(
+          "error",
+          "Gagal menyimpan pengaturan. Kemungkinan ukuran logo melebihi batas localStorage browser."
+        );
+        return;
+      }
+
+      setData(updated);
+      setFormSettings(updatedSettings);
+      emitFlash("success", "Pengaturan logo & footer berhasil disimpan.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  const logoPath = val("site_logo", DEFAULT_LOGO);
   const customPages = data.customPages || [];
 
   return (
@@ -324,10 +359,7 @@ export default function AdminSettingsIndexPage() {
               </div>
             </div>
             <div className="col-md-2">
-              <button
-                type="submit"
-                className="btn btn-sm btn-success w-100"
-              >
+              <button type="submit" className="btn btn-sm btn-success w-100">
                 <i className="bi bi-plus-lg" /> Tambah Menu
               </button>
             </div>
@@ -544,6 +576,10 @@ export default function AdminSettingsIndexPage() {
                     src={logoPath}
                     alt="Logo"
                     style={{ maxHeight: 50, width: "auto" }}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = DEFAULT_LOGO;
+                    }}
                   />
                 </div>
               </div>
@@ -552,9 +588,15 @@ export default function AdminSettingsIndexPage() {
                 <input
                   type="file"
                   accept="image/*"
+                  disabled={isUploading || isSaving}
                   className="form-control"
                   onChange={handleLogoUpload}
                 />
+                {isUploading && (
+                  <div className="form-text text-primary">
+                    Memproses dan mengompresi logo...
+                  </div>
+                )}
               </div>
               <div className="col-md-4">
                 <label className="form-label">Nama Brand</label>
@@ -631,9 +673,15 @@ export default function AdminSettingsIndexPage() {
               </div>
             </div>
 
-            <button type="submit" className="btn btn-primary">
-              <i className="bi bi-check-lg me-1" /> Simpan Pengaturan Logo &amp;
-              Footer
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={isUploading || isSaving}
+            >
+              <i className="bi bi-check-lg me-1" />{" "}
+              {isSaving
+                ? "Menyimpan..."
+                : "Simpan Pengaturan Logo & Footer"}
             </button>
           </form>
         </div>

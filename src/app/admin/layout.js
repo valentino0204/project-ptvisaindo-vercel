@@ -23,7 +23,7 @@ export default function AdminLayout({ children }) {
   const router = useRouter();
   const [authorized, setAuthorized] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [flashSuccess, setFlashSuccess] = useState("");
+  const [flash, setFlash] = useState(null); // { type: "success" | "error", message: string }
   const flashTimerRef = useRef(null);
 
   useEffect(() => {
@@ -48,6 +48,25 @@ export default function AdminLayout({ children }) {
     if (!checkSession()) return;
     refreshCounts();
 
+    const showFlash = (type, detail) => {
+      if (flashTimerRef.current) {
+        clearTimeout(flashTimerRef.current);
+      }
+      setFlash({
+        type,
+        message:
+          typeof detail === "string" && detail.trim()
+            ? detail
+            : type === "error"
+            ? "Terjadi kesalahan saat memproses data."
+            : "Perubahan berhasil disimpan.",
+      });
+      flashTimerRef.current = setTimeout(() => {
+        setFlash(null);
+        flashTimerRef.current = null;
+      }, 4500);
+    };
+
     const onStorage = (e) => {
       if (e.key === "ptvisaindo_admin_session") {
         checkSession();
@@ -55,25 +74,19 @@ export default function AdminLayout({ children }) {
       refreshCounts();
     };
 
-    const onFlash = (e) => {
-      if (flashTimerRef.current) {
-        clearTimeout(flashTimerRef.current);
-      }
-      setFlashSuccess(e.detail || "Perubahan berhasil disimpan.");
-      flashTimerRef.current = setTimeout(() => {
-        setFlashSuccess("");
-        flashTimerRef.current = null;
-      }, 3500);
-    };
+    const onFlashSuccess = (e) => showFlash("success", e?.detail);
+    const onFlashError = (e) => showFlash("error", e?.detail);
 
     window.addEventListener("ptvisaindo:data-updated", refreshCounts);
     window.addEventListener("storage", onStorage);
-    window.addEventListener("ptvisaindo:flash-success", onFlash);
+    window.addEventListener("ptvisaindo:flash-success", onFlashSuccess);
+    window.addEventListener("ptvisaindo:flash-error", onFlashError);
 
     return () => {
       window.removeEventListener("ptvisaindo:data-updated", refreshCounts);
       window.removeEventListener("storage", onStorage);
-      window.removeEventListener("ptvisaindo:flash-success", onFlash);
+      window.removeEventListener("ptvisaindo:flash-success", onFlashSuccess);
+      window.removeEventListener("ptvisaindo:flash-error", onFlashError);
       if (flashTimerRef.current) {
         clearTimeout(flashTimerRef.current);
       }
@@ -138,13 +151,19 @@ export default function AdminLayout({ children }) {
       </nav>
 
       <main className="flex-grow-1 p-4" style={{ minWidth: 0 }}>
-        {flashSuccess && (
-          <div className="alert alert-success alert-dismissible fade show">
-            {flashSuccess}
+        {flash && (
+          <div
+            className={`alert ${
+              flash.type === "error" ? "alert-danger" : "alert-success"
+            } alert-dismissible fade show`}
+            role="alert"
+          >
+            {flash.message}
             <button
               type="button"
               className="btn-close"
-              onClick={() => setFlashSuccess("")}
+              aria-label="Tutup"
+              onClick={() => setFlash(null)}
             />
           </div>
         )}

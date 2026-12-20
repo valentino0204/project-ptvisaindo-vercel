@@ -5,9 +5,22 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { DEFAULT_SITE_DATA, loadSiteData } from "@/data/siteStore";
 
+const FALLBACK_BANNER = "/images/tongkang-1.jpg";
+
+function normalizeSlug(raw) {
+  return String(raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
 export default function CustomSlugPage() {
   const params = useParams();
-  const slug = Array.isArray(params?.slug) ? params.slug[0] : params?.slug;
+  const rawSlug = Array.isArray(params?.slug) ? params.slug[0] : params?.slug;
+  const slug = normalizeSlug(rawSlug);
   const [data, setData] = useState(DEFAULT_SITE_DATA);
 
   useEffect(() => {
@@ -21,8 +34,8 @@ export default function CustomSlugPage() {
     };
   }, []);
 
-  const page = (data.customPages || []).find(
-    (p) => p.slug === slug && p.is_active !== false
+  const page = (Array.isArray(data.customPages) ? data.customPages : []).find(
+    (p) => normalizeSlug(p.slug) === slug && p.is_active !== false
   );
 
   if (!page) {
@@ -56,9 +69,13 @@ export default function CustomSlugPage() {
           <div className="mb-5" data-aos="fade-up" data-aos-delay="50">
             <img
               src={page.banner_image}
-              alt={page.title}
+              alt={page.title || "Banner Halaman"}
               className="w-100 rounded-4 shadow-sm"
               style={{ maxHeight: 440, objectFit: "cover" }}
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = FALLBACK_BANNER;
+              }}
             />
           </div>
         )}

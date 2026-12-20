@@ -4,35 +4,61 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { DEFAULT_SITE_DATA, loadSiteData } from "@/data/siteStore";
 
+const FALLBACK_MEDIA = "/images/tongkang-1.jpg";
+
+function ProductImage({ src, alt }) {
+  const [failed, setFailed] = useState(false);
+  const activeSrc = !failed && src ? src : FALLBACK_MEDIA;
+
+  return (
+    <img
+      src={activeSrc}
+      alt={alt || "Produk PT Visa Indo"}
+      className="product-img img-fluid"
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 export default function ProductsPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
   const videoRef = useRef(null);
 
   useEffect(() => {
-    setData(loadSiteData());
-    const onUpdate = () => setData(loadSiteData());
-    window.addEventListener("ptvisaindo:data-updated", onUpdate);
-    return () => window.removeEventListener("ptvisaindo:data-updated", onUpdate);
+    const syncData = () => setData(loadSiteData());
+    syncData();
+    window.addEventListener("ptvisaindo:data-updated", syncData);
+    window.addEventListener("storage", syncData);
+    return () => {
+      window.removeEventListener("ptvisaindo:data-updated", syncData);
+      window.removeEventListener("storage", syncData);
+    };
   }, []);
 
-  const s = data.settings;
-  const txt = (key, fallback = "") => s[key] ?? fallback;
+  const s = data?.settings || {};
+  const txt = (key, fallback = "") =>
+    s[key] !== undefined && s[key] !== "" ? s[key] : fallback;
 
-  const bannerMedia = txt("product_banner_image", "/images/tongkang-1.jpg");
+  const bannerMedia = txt("product_banner_image", FALLBACK_MEDIA);
   const bannerType =
     txt("product_banner_type") ||
-    (/\.(mp4|webm|mov)$/i.test(bannerMedia) ? "video" : "image");
+    (/\.(mp4|webm|mov)$/i.test(bannerMedia) ||
+    bannerMedia.startsWith("data:video/")
+      ? "video"
+      : "image");
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video || bannerType !== "video") return;
     video.muted = true;
-    if (video.paused) video.play().catch(() => {});
+    video.load();
+    video.play().catch(() => {});
   }, [bannerMedia, bannerType]);
 
-  const productItems = (data.products || []).filter(
-    (item) => item.is_active !== false
-  );
+  const productItems = (
+    Array.isArray(data?.products) ? data.products : []
+  ).filter((item) => item.is_active !== false);
 
   return (
     <>
@@ -69,7 +95,7 @@ export default function ProductsPage() {
         }
 
         .page-banner h1 {
-          color: #ffffffc2;
+          color: #ffffff;
           font-weight: 700;
           margin-bottom: 1rem;
         }
@@ -140,7 +166,7 @@ export default function ProductsPage() {
               muted
               loop
               playsInline
-              preload="auto"
+              preload="metadata"
               className="page-banner-video"
             >
               <source src={bannerMedia} type="video/mp4" />
@@ -163,7 +189,7 @@ export default function ProductsPage() {
       {productItems.length > 0 ? (
         productItems.map((product, i) => (
           <section
-            key={product.id || i}
+            key={product.id ?? i}
             className={`product-row ${i % 2 === 1 ? "product-row-alt" : ""}`}
           >
             <div className="container" data-aos="zoom-in-up" data-aos-delay="0">
@@ -187,11 +213,10 @@ export default function ProductsPage() {
                   </Link>
                 </div>
                 <div className="col-lg-5">
-                  <img
-                    src={product.image || "/images/tongkang-1.jpg"}
+                  <ProductImage
+                    key={`${product.id ?? i}-${product.image || ""}`}
+                    src={product.image}
                     alt={product.title}
-                    className="product-img img-fluid"
-                    loading="lazy"
                   />
                 </div>
               </div>

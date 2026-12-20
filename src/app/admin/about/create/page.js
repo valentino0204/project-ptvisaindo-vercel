@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -9,43 +9,140 @@ import {
   saveSiteData,
 } from "@/data/siteStore";
 
-export default function AdminAboutCreatePage() {
-  const router = useRouter();
-  const initialSettings = {
-    ...DEFAULT_SITE_DATA.settings,
-    ...(loadSiteData().settings || {}),
-  };
-
-  const [title, setTitle] = useState(initialSettings.about_header_title || "");
-  const [description, setDescription] = useState(
-    initialSettings.about_header_description || ""
+function emitFlash(type, message) {
+  window.dispatchEvent(
+    new CustomEvent(
+      type === "error"
+        ? "ptvisaindo:flash-error"
+        : "ptvisaindo:flash-success",
+      { detail: message }
+    )
   );
+}
+
+function getAboutCreateSnapshot() {
+  const data = loadSiteData();
+  const settings = {
+    ...DEFAULT_SITE_DATA.settings,
+    ...(data?.settings || {}),
+  };
+  return {
+    title: settings.about_header_title || "",
+    description: settings.about_header_description || "",
+  };
+}
+
+function AboutCreateForm({ initialValues }) {
+  const router = useRouter();
+  const [title, setTitle] = useState(initialValues.title);
+  const [description, setDescription] = useState(initialValues.description);
+  const [isSaving, setIsSaving] = useState(false);
 
   function handleSubmit(e) {
     e.preventDefault();
-    if (!title.trim()) return;
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) {
+      emitFlash("error", "Judul utama wajib diisi.");
+      return;
+    }
 
-    const current = loadSiteData();
-    const updated = {
-      ...current,
-      settings: {
-        ...DEFAULT_SITE_DATA.settings,
-        ...(current.settings || {}),
-        about_header_title: title.trim(),
-        about_header_description: description.trim(),
-      },
-    };
+    setIsSaving(true);
+    try {
+      const current = loadSiteData();
+      const updated = {
+        ...current,
+        settings: {
+          ...DEFAULT_SITE_DATA.settings,
+          ...(current?.settings || {}),
+          about_header_title: trimmedTitle,
+          about_header_description: description.trim(),
+        },
+      };
 
-    const ok = saveSiteData(updated);
-    if (ok) {
-      window.dispatchEvent(
-        new CustomEvent("ptvisaindo:flash-success", {
-          detail: "Konten Tentang Kami berhasil disimpan.",
-        })
-      );
-      router.push("/admin/about");
+      const ok = saveSiteData(updated);
+      if (ok) {
+        emitFlash("success", "Konten Tentang Kami berhasil disimpan.");
+        router.push("/admin/about");
+      }
+    } finally {
+      setIsSaving(false);
     }
   }
+
+  return (
+    <div className="card shadow-sm">
+      <div className="card-body">
+        <form onSubmit={handleSubmit}>
+          <div className="mb-3">
+            <label htmlFor="about_header_title" className="form-label">
+              Judul Utama
+            </label>
+            <input
+              type="text"
+              id="about_header_title"
+              className="form-control"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="mb-3">
+            <label htmlFor="about_header_description" className="form-label">
+              Deskripsi Header
+            </label>
+            <textarea
+              id="about_header_description"
+              rows={4}
+              className="form-control"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </div>
+
+          <div className="d-flex gap-2">
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={isSaving}
+            >
+              <i className="bi bi-check-lg" />{" "}
+              {isSaving ? "Menyimpan..." : "Simpan Perubahan"}
+            </button>
+            <Link href="/admin/about" className="btn btn-secondary">
+              Batal
+            </Link>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export default function AdminAboutCreatePage() {
+  const [snapshot, setSnapshot] = useState(() => ({
+    version: 0,
+    values: { title: "", description: "" },
+  }));
+
+  useEffect(() => {
+    const syncFromStore = () => {
+      setSnapshot((prev) => ({
+        version: prev.version + 1,
+        values: getAboutCreateSnapshot(),
+      }));
+    };
+
+    const timer = window.setTimeout(syncFromStore, 0);
+    window.addEventListener("ptvisaindo:data-updated", syncFromStore);
+    window.addEventListener("storage", syncFromStore);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("ptvisaindo:data-updated", syncFromStore);
+      window.removeEventListener("storage", syncFromStore);
+    };
+  }, []);
 
   return (
     <div>
@@ -62,47 +159,10 @@ export default function AdminAboutCreatePage() {
         </Link>
       </div>
 
-      <div className="card shadow-sm">
-        <div className="card-body">
-          <form onSubmit={handleSubmit}>
-            <div className="mb-3">
-              <label htmlFor="about_header_title" className="form-label">
-                Judul Utama
-              </label>
-              <input
-                type="text"
-                id="about_header_title"
-                className="form-control"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="mb-3">
-              <label htmlFor="about_header_description" className="form-label">
-                Deskripsi Header
-              </label>
-              <textarea
-                id="about_header_description"
-                rows={4}
-                className="form-control"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </div>
-
-            <div className="d-flex gap-2">
-              <button type="submit" className="btn btn-primary">
-                <i className="bi bi-check-lg" /> Simpan Perubahan
-              </button>
-              <Link href="/admin/about" className="btn btn-secondary">
-                Batal
-              </Link>
-            </div>
-          </form>
-        </div>
-      </div>
+      <AboutCreateForm
+        key={snapshot.version}
+        initialValues={snapshot.values}
+      />
     </div>
   );
 }

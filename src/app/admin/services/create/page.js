@@ -5,6 +5,24 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { loadSiteData, saveSiteData } from "@/data/siteStore";
 
+function emitFlash(type, detail) {
+  window.dispatchEvent(
+    new CustomEvent(
+      type === "error"
+        ? "ptvisaindo:flash-error"
+        : "ptvisaindo:flash-success",
+      { detail }
+    )
+  );
+}
+
+function normalizeIconClass(rawIcon) {
+  const clean = String(rawIcon || "").trim();
+  if (!clean) return "bi-briefcase";
+  const match = clean.match(/bi-[a-z0-9-]+/i);
+  return match ? match[0].toLowerCase() : "bi-briefcase";
+}
+
 export default function AdminServicesCreatePage() {
   const router = useRouter();
   const [title, setTitle] = useState("");
@@ -12,38 +30,59 @@ export default function AdminServicesCreatePage() {
   const [description, setDescription] = useState("");
   const [sortOrder, setSortOrder] = useState(0);
   const [isActive, setIsActive] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
 
   function handleSubmit(e) {
     e.preventDefault();
-    if (!title.trim()) return;
+    const cleanTitle = title.trim();
+    if (!cleanTitle) {
+      emitFlash("error", "Nama layanan wajib diisi.");
+      return;
+    }
 
-    const current = loadSiteData();
-    const existing = current.services || [];
-    const nextId =
-      existing.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) +
-      1;
+    setIsSaving(true);
+    try {
+      const parsedSort = Number(sortOrder);
+      const safeSortOrder = Number.isFinite(parsedSort)
+        ? Math.max(0, parsedSort)
+        : 0;
 
-    const newService = {
-      id: nextId,
-      title: title.trim(),
-      icon: icon.trim(),
-      description: description.trim(),
-      sort_order: Number(sortOrder) || 0,
-      is_active: isActive,
-    };
+      const current = loadSiteData();
+      const existing = Array.isArray(current.services) ? current.services : [];
+      const nextId =
+        existing.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) +
+        1;
 
-    saveSiteData({
-      ...current,
-      services: [...existing, newService],
-    });
+      const newService = {
+        id: nextId,
+        title: cleanTitle,
+        icon: icon.trim(),
+        description: description.trim(),
+        sort_order: safeSortOrder,
+        is_active: isActive,
+      };
 
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Layanan baru berhasil ditambahkan.",
-      })
-    );
-    router.push("/admin/services");
+      const ok = saveSiteData({
+        ...current,
+        services: [...existing, newService],
+      });
+
+      if (!ok) {
+        emitFlash(
+          "error",
+          "Gagal menyimpan layanan. Kemungkinan kuota localStorage browser sudah penuh."
+        );
+        return;
+      }
+
+      emitFlash("success", "Layanan baru berhasil ditambahkan.");
+      router.push("/admin/services");
+    } finally {
+      setIsSaving(false);
+    }
   }
+
+  const previewIcon = normalizeIconClass(icon);
 
   return (
     <div>
@@ -79,14 +118,19 @@ export default function AdminServicesCreatePage() {
               <label htmlFor="icon" className="form-label">
                 Class Bootstrap Icon
               </label>
-              <input
-                type="text"
-                id="icon"
-                placeholder="Contoh: bi-briefcase, bi-truck, bi-box-seam"
-                className="form-control"
-                value={icon}
-                onChange={(e) => setIcon(e.target.value)}
-              />
+              <div className="input-group">
+                <span className="input-group-text bg-light">
+                  <i className={`bi ${previewIcon}`} />
+                </span>
+                <input
+                  type="text"
+                  id="icon"
+                  placeholder="Contoh: bi-briefcase, bi-truck, bi-box-seam"
+                  className="form-control"
+                  value={icon}
+                  onChange={(e) => setIcon(e.target.value)}
+                />
+              </div>
               <div className="form-text">
                 Gunakan nama class Bootstrap Icons (misal:{" "}
                 <code>bi-briefcase</code>, <code>bi-truck</code>,{" "}
@@ -136,8 +180,13 @@ export default function AdminServicesCreatePage() {
             </div>
 
             <div className="d-flex gap-2">
-              <button type="submit" className="btn btn-primary">
-                <i className="bi bi-check-lg" /> Simpan Layanan
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={isSaving}
+              >
+                <i className="bi bi-check-lg" />{" "}
+                {isSaving ? "Menyimpan..." : "Simpan Layanan"}
               </button>
               <Link href="/admin/services" className="btn btn-secondary">
                 Batal

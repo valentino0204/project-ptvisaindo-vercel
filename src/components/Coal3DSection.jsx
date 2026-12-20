@@ -13,7 +13,6 @@ export default function Coal3DSection() {
   const [errorMsg, setErrorMsg] = useState("");
 
   const pollRef = useRef(null);
-  const viewerRef = useRef(null);
 
   // Bersihkan interval polling saat komponen di-unmount
   useEffect(() => {
@@ -28,28 +27,6 @@ export default function Coal3DSection() {
       if (preview) URL.revokeObjectURL(preview);
     };
   }, [preview]);
-
-  // Terapkan material gelap & kilau mineral khas batu bara untuk sampel demo
-  useEffect(() => {
-    const viewer = viewerRef.current;
-    if (!viewer || !modelUrl) return;
-
-    const applyCoalMaterial = () => {
-      const model = viewer.model;
-      if (!model || !model.materials) return;
-
-      model.materials.forEach((mat) => {
-        mat.pbrMetallicRoughness.setBaseColorFactor([0.045, 0.048, 0.055, 1.0]);
-        mat.pbrMetallicRoughness.setMetallicFactor(0.35);
-        mat.pbrMetallicRoughness.setRoughnessFactor(0.38);
-      });
-    };
-
-    viewer.addEventListener("load", applyCoalMaterial);
-    if (viewer.loaded) applyCoalMaterial();
-
-    return () => viewer.removeEventListener("load", applyCoalMaterial);
-  }, [modelUrl]);
 
   function handleFileChange(e) {
     const selected = e.target.files?.[0];
@@ -263,17 +240,16 @@ export default function Coal3DSection() {
                 >
                   {modelUrl ? (
                     <model-viewer
-                      ref={viewerRef}
                       src={modelUrl}
                       alt="Model 3D Batu Bara"
                       auto-rotate
                       auto-rotate-delay="0"
                       rotation-per-second="20deg"
                       camera-controls
-                      shadow-intensity="2.5"
+                      shadow-intensity="1.5"
                       shadow-softness="0.7"
-                      exposure="0.9"
-                      tone-mapping="aces"
+                      exposure="1.15"
+                      tone-mapping="neutral"
                       environment-image="neutral"
                       camera-orbit="35deg 70deg 105%"
                       min-camera-orbit="auto auto 60%"

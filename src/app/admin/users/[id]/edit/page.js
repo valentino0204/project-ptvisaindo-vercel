@@ -5,37 +5,38 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { loadSiteData, saveSiteData } from "@/data/siteStore";
 
-export default function AdminUsersEditPage() {
-  const params = useParams();
-  const router = useRouter();
-  const userId = Number(
-    Array.isArray(params?.id) ? params.id[0] : params?.id
+function loadUserSnapshot(userId) {
+  const data = loadSiteData();
+  const target = (data?.users || []).find(
+    (u) => String(u.id) === String(userId)
   );
+  if (!target) {
+    return { found: false, initialValues: null };
+  }
+  return {
+    found: true,
+    initialValues: {
+      name: target.name || "",
+      email: target.email || "",
+    },
+  };
+}
 
-  const [found, setFound] = useState(true);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+function UserEditForm({ userId, initialValues }) {
+  const router = useRouter();
+  const [name, setName] = useState(initialValues.name);
+  const [email, setEmail] = useState(initialValues.email);
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
-
-  useEffect(() => {
-    const data = loadSiteData();
-    const target = (data.users || []).find((u) => Number(u.id) === userId);
-    if (!target) {
-      setFound(false);
-      return;
-    }
-    setName(target.name || "");
-    setEmail(target.email || "");
-  }, [userId]);
+  const [isSaving, setIsSaving] = useState(false);
 
   function handleSubmit(e) {
     e.preventDefault();
     setErrorMsg("");
 
     const cleanName = name.trim();
-    const cleanEmail = email.trim();
+    const cleanEmail = email.trim().toLowerCase();
 
     if (!cleanName || !cleanEmail) {
       setErrorMsg("Nama dan email wajib diisi.");
@@ -53,94 +54,76 @@ export default function AdminUsersEditPage() {
       }
     }
 
-    const current = loadSiteData();
-    const usersList = Array.isArray(current.users) ? current.users : [];
-    const emailTaken = usersList.some(
-      (u) =>
-        Number(u.id) !== userId &&
-        (u.email || "").toLowerCase() === cleanEmail.toLowerCase()
-    );
-    if (emailTaken) {
-      setErrorMsg("Email sudah digunakan oleh user lain.");
-      return;
-    }
-
-    const updatedUsers = usersList.map((u) => {
-      if (Number(u.id) !== userId) return u;
-      return {
-        ...u,
-        name: cleanName,
-        email: cleanEmail,
-        ...(password ? { password } : {}),
-      };
-    });
-
-    const ok = saveSiteData({
-      ...current,
-      users: updatedUsers,
-    });
-
-    if (!ok) {
-      setErrorMsg(
-        "Gagal menyimpan perubahan user. Kemungkinan kuota localStorage browser sudah penuh."
-      );
-      return;
-    }
-
+    setIsSaving(true);
     try {
-      const sessionRaw = window.localStorage.getItem(
-        "ptvisaindo_admin_session"
+      const current = loadSiteData();
+      const usersList = Array.isArray(current.users) ? current.users : [];
+      const emailTaken = usersList.some(
+        (u) =>
+          String(u.id) !== String(userId) &&
+          String(u.email || "").trim().toLowerCase() === cleanEmail
       );
-      if (sessionRaw) {
-        const session = JSON.parse(sessionRaw);
-        if (Number(session.id) === userId) {
-          window.localStorage.setItem(
-            "ptvisaindo_admin_session",
-            JSON.stringify({
-              ...session,
-              name: cleanName,
-              email: cleanEmail,
-            })
-          );
-        }
+      if (emailTaken) {
+        setErrorMsg("Email sudah digunakan oleh user lain.");
+        return;
       }
-    } catch {
-      // Abaikan jika sesi tidak valid
+
+      const updatedUsers = usersList.map((u) => {
+        if (String(u.id) !== String(userId)) return u;
+        return {
+          ...u,
+          name: cleanName,
+          email: cleanEmail,
+          ...(password ? { password } : {}),
+        };
+      });
+
+      const ok = saveSiteData({
+        ...current,
+        users: updatedUsers,
+      });
+
+      if (!ok) {
+        setErrorMsg(
+          "Gagal menyimpan perubahan user. Kemungkinan kuota localStorage browser sudah penuh."
+        );
+        return;
+      }
+
+      try {
+        const sessionRaw = window.localStorage.getItem(
+          "ptvisaindo_admin_session"
+        );
+        if (sessionRaw) {
+          const session = JSON.parse(sessionRaw);
+          if (String(session.id) === String(userId)) {
+            window.localStorage.setItem(
+              "ptvisaindo_admin_session",
+              JSON.stringify({
+                ...session,
+                name: cleanName,
+                email: cleanEmail,
+              })
+            );
+          }
+        }
+      } catch {
+        // Abaikan jika sesi tidak valid
+      }
+
+      window.dispatchEvent(
+        new CustomEvent("ptvisaindo:flash-success", {
+          detail: "Data user berhasil diperbarui.",
+        })
+      );
+      router.push("/admin/users");
+    } finally {
+      setIsSaving(false);
     }
-
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Data user berhasil diperbarui.",
-      })
-    );
-    router.push("/admin/users");
-  }
-
-  if (!found) {
-    return (
-      <div className="card shadow-sm p-4">
-        <h5>Data user tidak ditemukan.</h5>
-        <Link href="/admin/users" className="btn btn-secondary mt-2">
-          Kembali ke Kelola User
-        </Link>
-      </div>
-    );
   }
 
   return (
-    <div>
-      <div className="d-flex justify-content-between align-items-center mb-4">
-        <div>
-          <h3 className="mb-1">Edit User</h3>
-          <p className="text-muted mb-0">
-            Perbarui nama, email, atau password user
-          </p>
-        </div>
-        <Link href="/admin/users" className="btn btn-outline-secondary">
-          <i className="bi bi-arrow-left" /> Kembali
-        </Link>
-      </div>
-
+    <>
       {errorMsg && <div className="alert alert-danger">{errorMsg}</div>}
 
       <div className="card shadow-sm">
@@ -185,6 +168,7 @@ export default function AdminUsersEditPage() {
                 <input
                   type="password"
                   id="password"
+                  autoComplete="new-password"
                   className="form-control"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -200,6 +184,7 @@ export default function AdminUsersEditPage() {
                 <input
                   type="password"
                   id="password_confirmation"
+                  autoComplete="new-password"
                   className="form-control"
                   value={passwordConfirmation}
                   onChange={(e) => setPasswordConfirmation(e.target.value)}
@@ -208,8 +193,13 @@ export default function AdminUsersEditPage() {
             </div>
 
             <div className="d-flex gap-2">
-              <button type="submit" className="btn btn-primary">
-                <i className="bi bi-check-lg me-1" /> Simpan Perubahan
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={isSaving}
+              >
+                <i className="bi bi-check-lg me-1" />{" "}
+                {isSaving ? "Menyimpan..." : "Simpan Perubahan"}
               </button>
               <Link href="/admin/users" className="btn btn-secondary">
                 Batal
@@ -218,6 +208,79 @@ export default function AdminUsersEditPage() {
           </form>
         </div>
       </div>
+    </>
+  );
+}
+
+export default function AdminUsersEditPage() {
+  const params = useParams();
+  const userId = Array.isArray(params?.id) ? params.id[0] : params?.id;
+
+  const [snapshot, setSnapshot] = useState({
+    loaded: false,
+    found: true,
+    version: 0,
+    initialValues: null,
+  });
+
+  useEffect(() => {
+    const syncFromStore = () => {
+      const next = loadUserSnapshot(userId);
+      setSnapshot((prev) => ({
+        loaded: true,
+        found: next.found,
+        version: prev.version + 1,
+        initialValues: next.initialValues,
+      }));
+    };
+
+    const timer = window.setTimeout(syncFromStore, 0);
+    window.addEventListener("ptvisaindo:data-updated", syncFromStore);
+    window.addEventListener("storage", syncFromStore);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("ptvisaindo:data-updated", syncFromStore);
+      window.removeEventListener("storage", syncFromStore);
+    };
+  }, [userId]);
+
+  if (snapshot.loaded && !snapshot.found) {
+    return (
+      <div className="card shadow-sm p-4">
+        <h5>Data user tidak ditemukan.</h5>
+        <Link href="/admin/users" className="btn btn-secondary mt-2">
+          Kembali ke Kelola User
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="d-flex justify-content-between align-items-center mb-4">
+        <div>
+          <h3 className="mb-1">Edit User</h3>
+          <p className="text-muted mb-0">
+            Perbarui nama, email, atau password user
+          </p>
+        </div>
+        <Link href="/admin/users" className="btn btn-outline-secondary">
+          <i className="bi bi-arrow-left" /> Kembali
+        </Link>
+      </div>
+
+      {snapshot.initialValues ? (
+        <UserEditForm
+          key={`${userId}-${snapshot.version}`}
+          userId={userId}
+          initialValues={snapshot.initialValues}
+        />
+      ) : (
+        <div className="card shadow-sm p-4 text-muted">
+          Memuat data user...
+        </div>
+      )}
     </div>
   );
 }

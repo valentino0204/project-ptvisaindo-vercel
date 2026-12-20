@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Navigation, Pagination, EffectFade } from "swiper/modules";
@@ -11,50 +11,82 @@ import "swiper/css/effect-fade";
 import { DEFAULT_SITE_DATA, loadSiteData } from "@/data/siteStore";
 import Coal3DSection from "@/components/Coal3DSection";
 
+const FALLBACK_SLIDES = [
+  "/images/tongkang-1.jpg",
+  "/images/tongkang-2.jpg",
+  "/images/tongkang-3.jpg",
+];
+const DEFAULT_SERVICES_VIDEO = "/videos/coal-barge-bg-1.mp4";
+
+function HeroSlideImage({ src, fallbackSrc, alt }) {
+  const [failed, setFailed] = useState(false);
+  const activeSrc = !failed && src ? src : fallbackSrc;
+
+  return (
+    <img
+      src={activeSrc}
+      alt={alt}
+      className="hero-img"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 export default function HomePage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
   const servicesVideoRef = useRef(null);
 
   useEffect(() => {
     const syncData = () => setData(loadSiteData());
-    syncData();
+    const timer = window.setTimeout(syncData, 0);
     window.addEventListener("ptvisaindo:data-updated", syncData);
     window.addEventListener("storage", syncData);
     return () => {
+      window.clearTimeout(timer);
       window.removeEventListener("ptvisaindo:data-updated", syncData);
       window.removeEventListener("storage", syncData);
     };
   }, []);
 
+  const s = data?.settings || {};
+  const txt = (key, fallback = "") =>
+    s[key] !== undefined && s[key] !== "" ? s[key] : fallback;
+
+  const servicesVideoUrl = txt("home_services_video", DEFAULT_SERVICES_VIDEO);
+
   useEffect(() => {
-    if (servicesVideoRef.current) {
-      servicesVideoRef.current.muted = true;
-      servicesVideoRef.current.play().catch(() => {});
-    }
-  }, [data.settings.home_services_video]);
+    const video = servicesVideoRef.current;
+    if (!video) return;
+    video.muted = true;
+    video.load();
+    video.play().catch(() => {});
+  }, [servicesVideoUrl]);
 
-  const s = data.settings;
-  const txt = (key, fallback = "") => s[key] ?? fallback;
+  const slide1 = txt("home_hero_slide1", FALLBACK_SLIDES[0]);
+  const slide2 = txt("home_hero_slide2", FALLBACK_SLIDES[1]);
+  const slide3 = txt("home_hero_slide3", FALLBACK_SLIDES[2]);
+  const rawSlides = [slide1, slide2, slide3];
 
-  const slides = [
-    txt("home_hero_slide1", "/images/tongkang-1.jpg"),
-    txt("home_hero_slide2", "/images/tongkang-2.jpg"),
-    txt("home_hero_slide3", "/images/tongkang-3.jpg"),
-  ].map((url) => ({
+  const slides = rawSlides.map((url, idx) => ({
     url,
+    fallbackUrl: FALLBACK_SLIDES[idx] || FALLBACK_SLIDES[0],
     isVideo: /\.(mp4|webm|mov)$/i.test(url) || url.startsWith("data:video/"),
   }));
 
-  const homeServices = (data.services || [])
+  const homeServices = (Array.isArray(data?.services) ? data.services : [])
     .filter((item) => item.is_active !== false)
     .slice(0, 3);
 
-  const playAllHeroVideos = () => {
+  const playAllHeroVideos = useCallback(() => {
     document.querySelectorAll(".hero-slide-video").forEach((vid) => {
       vid.muted = true;
       vid.play().catch(() => {});
     });
-  };
+  }, []);
+
+  useEffect(() => {
+    playAllHeroVideos();
+  }, [playAllHeroVideos, slide1, slide2, slide3]);
 
   return (
     <>
@@ -280,23 +312,24 @@ export default function HomePage() {
           className="hero-swiper"
         >
           {slides.map((slide, idx) => (
-            <SwiperSlide key={idx}>
+            <SwiperSlide key={`${idx}-${slide.url}`}>
               {slide.isVideo ? (
                 <video
                   autoPlay
                   muted
                   loop
                   playsInline
-                  preload="auto"
+                  preload="metadata"
                   className="hero-img hero-slide-video"
                 >
                   <source src={slide.url} type="video/mp4" />
                 </video>
               ) : (
-                <img
+                <HeroSlideImage
+                  key={slide.url}
                   src={slide.url}
-                  alt="Tongkang batu bara"
-                  className="hero-img"
+                  fallbackSrc={slide.fallbackUrl}
+                  alt={`Tongkang batu bara ${idx + 1}`}
                 />
               )}
             </SwiperSlide>
@@ -431,13 +464,10 @@ export default function HomePage() {
           muted
           loop
           playsInline
-          preload="auto"
+          preload="metadata"
           className="bg-video"
         >
-          <source
-            src={txt("home_services_video", "/videos/coal-barge-bg-1.mp4")}
-            type="video/mp4"
-          />
+          <source src={servicesVideoUrl} type="video/mp4" />
         </video>
         <div className="bg-video-overlay" />
 
@@ -458,22 +488,28 @@ export default function HomePage() {
           </div>
 
           <div className="row g-4">
-            {homeServices.map((service, idx) => (
-              <div
-                key={service.id || idx}
-                className="col-md-4"
-                data-aos="fade-up"
-                data-aos-delay={idx * 100}
-              >
-                <div className="service-card">
-                  <div className="icon-box">
-                    <i className={`bi ${service.icon || "bi-briefcase"}`} />
+            {homeServices.length > 0 ? (
+              homeServices.map((service, idx) => (
+                <div
+                  key={service.id ?? idx}
+                  className="col-md-4"
+                  data-aos="fade-up"
+                  data-aos-delay={idx * 100}
+                >
+                  <div className="service-card">
+                    <div className="icon-box">
+                      <i className={`bi ${service.icon || "bi-briefcase"}`} />
+                    </div>
+                    <h3>{service.title}</h3>
+                    <p>{service.description}</p>
                   </div>
-                  <h3>{service.title}</h3>
-                  <p>{service.description}</p>
                 </div>
+              ))
+            ) : (
+              <div className="col-12 text-center text-white-50 py-4">
+                Belum ada data layanan yang ditampilkan.
               </div>
-            ))}
+            )}
           </div>
 
           <div

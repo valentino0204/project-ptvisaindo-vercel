@@ -7,8 +7,27 @@ import {
   loadSiteData,
   saveSiteData,
 } from "@/data/siteStore";
+import { uploadAdminMedia } from "@/lib/uploadMedia";
 
 const DEFAULT_HERO_VIDEO = "/videos/coal-barge-bg-2.mp4";
+
+function emitFlash(type, detail) {
+  window.dispatchEvent(
+    new CustomEvent(
+      type === "error"
+        ? "ptvisaindo:flash-error"
+        : "ptvisaindo:flash-success",
+      { detail }
+    )
+  );
+}
+
+function normalizeIconClass(rawIcon) {
+  const clean = String(rawIcon || "").trim();
+  if (!clean) return "";
+  const match = clean.match(/bi-[a-z0-9-]+/i);
+  return match ? match[0].toLowerCase() : "";
+}
 
 function escapeHtml(str) {
   return String(str ?? "")
@@ -23,6 +42,8 @@ export default function AdminServicesIndexPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
   const [formSettings, setFormSettings] = useState(DEFAULT_SITE_DATA.settings);
   const [activeTab, setActiveTab] = useState("tab-hero");
+  const [isUploading, setIsUploading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     const syncData = () => {
@@ -53,35 +74,44 @@ export default function AdminServicesIndexPage() {
   function handleDeleteService(id) {
     if (!window.confirm("Yakin ingin menghapus layanan ini?")) return;
     const latest = loadSiteData();
-    const nextServices = (latest.services || []).filter((s) => s.id !== id);
+    const nextServices = (latest.services || []).filter(
+      (s) => String(s.id) !== String(id)
+    );
     const updated = { ...latest, services: nextServices };
 
-    if (saveSiteData(updated)) {
-      setData(updated);
-      window.dispatchEvent(
-        new CustomEvent("ptvisaindo:flash-success", {
-          detail: "Layanan berhasil dihapus.",
-        })
-      );
-    }
-  }
-
-  function handleHeroVideoUpload(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 3 * 1024 * 1024) {
-      alert(
-        "Ukuran video untuk penyimpanan browser maksimal 3 MB. Untuk video HD, letakkan file di /public/videos/."
-      );
+    if (!saveSiteData(updated)) {
+      emitFlash("error", "Gagal menghapus layanan dari browser.");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setField("services_hero_video", reader.result);
+
+    setData(updated);
+    emitFlash("success", "Layanan berhasil dihapus.");
+  }
+
+  async function handleHeroVideoUpload(e) {
+    const input = e.target;
+    const file = input?.files?.[0];
+    if (!file) return;
+
+    setIsUploading(true);
+    try {
+      const result = await uploadAdminMedia(file, {
+        maxVideoBytes: 3 * 1024 * 1024,
+      });
+      if (result.kind !== "video") {
+        throw new Error("Pilih file video (MP4 atau WebM).");
       }
-    };
-    reader.readAsDataURL(file);
+      setField("services_hero_video", result.url);
+      emitFlash(
+        "success",
+        "Video background berhasil dimuat. Klik Simpan Semua Konten untuk menerapkan."
+      );
+    } catch (err) {
+      emitFlash("error", err?.message || "Gagal memproses video background.");
+    } finally {
+      setIsUploading(false);
+      if (input) input.value = "";
+    }
   }
 
   function handleResetHeroVideo() {
@@ -97,44 +127,49 @@ export default function AdminServicesIndexPage() {
       settings: updatedSettings,
     };
 
-    if (saveSiteData(updated)) {
-      setData(updated);
-      setFormSettings(updatedSettings);
-      window.dispatchEvent(
-        new CustomEvent("ptvisaindo:flash-success", {
-          detail: "Video background dikembalikan ke video bawaan.",
-        })
-      );
-    }
-  }
-
-  function handleSavePageContent(e) {
-    e.preventDefault();
-    const latest = loadSiteData();
-    const updatedSettings = {
-      ...DEFAULT_SITE_DATA.settings,
-      ...(latest.settings || {}),
-      ...formSettings,
-    };
-    const updated = {
-      ...latest,
-      settings: updatedSettings,
-    };
-
     if (!saveSiteData(updated)) {
-      alert(
-        "Gagal menyimpan pengaturan. Kemungkinan ukuran video melebihi batas localStorage browser."
-      );
+      emitFlash("error", "Gagal mereset video background.");
       return;
     }
 
     setData(updated);
     setFormSettings(updatedSettings);
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Semua konten & video halaman Layanan berhasil disimpan.",
-      })
-    );
+    emitFlash("success", "Video background dikembalikan ke video bawaan.");
+  }
+
+  function handleSavePageContent(e) {
+    e.preventDefault();
+    setIsSaving(true);
+
+    try {
+      const latest = loadSiteData();
+      const updatedSettings = {
+        ...DEFAULT_SITE_DATA.settings,
+        ...(latest.settings || {}),
+        ...formSettings,
+      };
+      const updated = {
+        ...latest,
+        settings: updatedSettings,
+      };
+
+      if (!saveSiteData(updated)) {
+        emitFlash(
+          "error",
+          "Gagal menyimpan pengaturan. Kemungkinan ukuran video melebihi batas localStorage browser."
+        );
+        return;
+      }
+
+      setData(updated);
+      setFormSettings(updatedSettings);
+      emitFlash(
+        "success",
+        "Semua konten & video halaman Layanan berhasil disimpan."
+      );
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   function handlePrintReport() {
@@ -168,7 +203,14 @@ export default function AdminServicesIndexPage() {
         : `<tr><td colspan="5" style="text-align:center;">Belum ada data layanan.</td></tr>`;
 
     const win = window.open("", "_blank", "width=850,height=650");
-    if (!win) return;
+    if (!win) {
+      emitFlash(
+        "error",
+        "Jendela cetak diblokir browser. Izinkan pop-up untuk mencetak laporan."
+      );
+      return;
+    }
+
     win.document.write(`
       <!DOCTYPE html>
       <html lang="id">
@@ -273,47 +315,50 @@ export default function AdminServicesIndexPage() {
             </thead>
             <tbody>
               {services.length > 0 ? (
-                services.map((service, index) => (
-                  <tr key={service.id}>
-                    <td>{index + 1}</td>
-                    <td className="text-center fs-5 text-primary">
-                      {service.icon ? (
-                        <i className={`bi ${service.icon}`} />
-                      ) : (
-                        <span className="text-muted">-</span>
-                      )}
-                    </td>
-                    <td className="fw-semibold">{service.title}</td>
-                    <td>{service.description}</td>
-                    <td>{service.sort_order ?? 0}</td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          service.is_active !== false
-                            ? "bg-success"
-                            : "bg-secondary"
-                        }`}
-                      >
-                        {service.is_active !== false ? "Aktif" : "Nonaktif"}
-                      </span>
-                    </td>
-                    <td>
-                      <Link
-                        href={`/admin/services/${service.id}/edit`}
-                        className="btn btn-sm btn-warning me-1"
-                      >
-                        Edit
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteService(service.id)}
-                        className="btn btn-sm btn-danger"
-                      >
-                        Hapus
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                services.map((service, index) => {
+                  const iconClass = normalizeIconClass(service.icon);
+                  return (
+                    <tr key={service.id}>
+                      <td>{index + 1}</td>
+                      <td className="text-center fs-5 text-primary">
+                        {iconClass ? (
+                          <i className={`bi ${iconClass}`} />
+                        ) : (
+                          <span className="text-muted">-</span>
+                        )}
+                      </td>
+                      <td className="fw-semibold">{service.title}</td>
+                      <td>{service.description}</td>
+                      <td>{service.sort_order ?? 0}</td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            service.is_active !== false
+                              ? "bg-success"
+                              : "bg-secondary"
+                          }`}
+                        >
+                          {service.is_active !== false ? "Aktif" : "Nonaktif"}
+                        </span>
+                      </td>
+                      <td>
+                        <Link
+                          href={`/admin/services/${service.id}/edit`}
+                          className="btn btn-sm btn-warning me-1"
+                        >
+                          Edit
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteService(service.id)}
+                          className="btn btn-sm btn-danger"
+                        >
+                          Hapus
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
                   <td colSpan={7} className="text-center text-muted py-4">
@@ -337,6 +382,7 @@ export default function AdminServicesIndexPage() {
             <button
               type="button"
               onClick={handleResetHeroVideo}
+              disabled={isUploading || isSaving}
               className="btn btn-sm btn-outline-danger"
             >
               <i className="bi bi-arrow-counterclockwise" /> Reset ke Video
@@ -427,6 +473,7 @@ export default function AdminServicesIndexPage() {
                       type="file"
                       id="hero_video"
                       accept="video/mp4,video/webm"
+                      disabled={isUploading || isSaving}
                       className="form-control"
                       onChange={handleHeroVideoUpload}
                     />
@@ -434,6 +481,11 @@ export default function AdminServicesIndexPage() {
                       Kosongkan jika tidak ingin mengganti video saat ini. Video
                       otomatis berputar terus (autoplay &amp; loop).
                     </div>
+                    {isUploading && (
+                      <div className="form-text text-primary">
+                        Memproses video background...
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -787,9 +839,15 @@ export default function AdminServicesIndexPage() {
             )}
 
             <div className="mt-4 pt-3 border-top">
-              <button type="submit" className="btn btn-primary">
-                <i className="bi bi-check-lg me-1" /> Simpan Semua Konten &amp;
-                Video Layanan
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={isUploading || isSaving}
+              >
+                <i className="bi bi-check-lg me-1" />{" "}
+                {isSaving
+                  ? "Menyimpan..."
+                  : "Simpan Semua Konten & Video Layanan"}
               </button>
             </div>
           </form>

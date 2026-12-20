@@ -1,25 +1,60 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   DEFAULT_SITE_DATA,
   loadSiteData,
   saveSiteData,
 } from "@/data/siteStore";
+import { isVideoMediaUrl, uploadAdminMedia } from "@/lib/uploadMedia";
+
+const OFFICE_FALLBACK_IMAGES = [
+  "/images/office/kantor-pintu.jpg",
+  "/images/office/ruang-rapat-1.jpg",
+  "/images/office/ruang-rapat-2.jpg",
+];
+
+const DEFAULT_HERO_MEDIA = "/images/bg-visa-batubara.png";
+
+function emitFlash(type, detail) {
+  window.dispatchEvent(
+    new CustomEvent(
+      type === "error"
+        ? "ptvisaindo:flash-error"
+        : "ptvisaindo:flash-success",
+      { detail }
+    )
+  );
+}
 
 export default function AdminContactIndexPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
   const [activeTab, setActiveTab] = useState("ct-hero");
   const [formSettings, setFormSettings] = useState(DEFAULT_SITE_DATA.settings);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [selectedMediaLabel, setSelectedMediaLabel] = useState("");
+
+  const videoRef = useRef(null);
 
   useEffect(() => {
-    const loaded = loadSiteData();
-    setData(loaded);
-    setFormSettings({
-      ...DEFAULT_SITE_DATA.settings,
-      ...(loaded.settings || {}),
-    });
+    const syncStore = () => {
+      const loaded = loadSiteData();
+      setData(loaded);
+      setFormSettings({
+        ...DEFAULT_SITE_DATA.settings,
+        ...(loaded.settings || {}),
+      });
+    };
+
+    syncStore();
+    window.addEventListener("storage", syncStore);
+    window.addEventListener("ptvisaindo:data-updated", syncStore);
+    return () => {
+      window.removeEventListener("storage", syncStore);
+      window.removeEventListener("ptvisaindo:data-updated", syncStore);
+    };
   }, []);
 
   const val = (key, fallback = "") =>
@@ -29,67 +64,97 @@ export default function AdminContactIndexPage() {
     setFormSettings((prev) => ({ ...prev, [key]: value }));
   };
 
-  function handleMediaUpload(e, key, maxBytes) {
-    const file = e.target.files?.[0];
+  async function handleMediaUpload(e, key, options = {}) {
+    const input = e.target;
+    const file = input?.files?.[0];
     if (!file) return;
-    if (file.size > maxBytes) {
-      alert(
-        `Ukuran file terlalu besar (${Math.round(
-          maxBytes / (1024 * 1024)
-        )} MB maks untuk penyimpanan browser).`
-      );
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setField(key, reader.result);
+
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+    setIsUploading(true);
+
+    try {
+      const result = await uploadAdminMedia(file, {
+        maxImageBytes: 8 * 1024 * 1024,
+        maxVideoBytes: 25 * 1024 * 1024,
+        maxImageWidth: 1280,
+        imageQuality: 0.78,
+        ...options,
+      });
+
+      setField(key, result.url);
+
+      if (key === "contact_hero_media") {
+        const tag = result.uploaded ? "uploaded" : "dikompresi";
+        setSelectedMediaLabel(`${file.name} (${sizeMb} MB, ${tag})`);
+        if (result.kind === "video" && videoRef.current) {
+          videoRef.current.load();
+        }
       }
-    };
-    reader.readAsDataURL(file);
+
+      emitFlash(
+        "success",
+        result.kind === "video"
+          ? "Video berhasil diunggah. Klik Simpan untuk menerapkan."
+          : "Gambar siap disimpan. Klik Simpan untuk menerapkan."
+      );
+    } catch (err) {
+      emitFlash("error", err?.message || "Gagal memproses media.");
+    } finally {
+      setIsUploading(false);
+      if (input) input.value = "";
+    }
   }
 
   function handleSavePageContent(e) {
     e.preventDefault();
-    const latest = loadSiteData();
-    const cleanAddress = (formSettings.contact_address || "").trim();
-    const cleanEmail = (formSettings.contact_email || "").trim();
-    const mapQuery =
-      (formSettings.contact_head_map_query || "").trim() || cleanAddress;
+    setIsSaving(true);
 
-    const updatedSettings = {
-      ...DEFAULT_SITE_DATA.settings,
-      ...(latest.settings || {}),
-      ...formSettings,
-      contact_address: cleanAddress,
-      contact_email: cleanEmail,
-      footer_address: cleanAddress,
-      footer_email: cleanEmail,
-      contact_map_embed: mapQuery
-        ? `https://www.google.com/maps?q=${encodeURIComponent(
-            mapQuery
-          )}&output=embed`
-        : "",
-      contact_map_link: mapQuery
-        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-            mapQuery
-          )}`
-        : "",
-    };
+    try {
+      const latest = loadSiteData();
+      const cleanAddress = (formSettings.contact_address || "").trim();
+      const cleanEmail = (formSettings.contact_email || "").trim();
+      const mapQuery =
+        (formSettings.contact_head_map_query || "").trim() || cleanAddress;
 
-    const updated = {
-      ...latest,
-      settings: updatedSettings,
-    };
+      const updatedSettings = {
+        ...DEFAULT_SITE_DATA.settings,
+        ...(latest.settings || {}),
+        ...formSettings,
+        contact_address: cleanAddress,
+        contact_email: cleanEmail,
+        footer_address: cleanAddress,
+        footer_email: cleanEmail,
+        contact_map_embed: mapQuery
+          ? `https://www.google.com/maps?q=${encodeURIComponent(
+              mapQuery
+            )}&output=embed`
+          : "",
+        contact_map_link: mapQuery
+          ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+              mapQuery
+            )}`
+          : "",
+      };
 
-    if (saveSiteData(updated)) {
+      const updated = {
+        ...latest,
+        settings: updatedSettings,
+      };
+
+      const saved = saveSiteData(updated);
+      if (!saved) {
+        emitFlash(
+          "error",
+          "Gagal menyimpan ke browser. Ukuran foto/video kemungkinan melebihi kuota localStorage."
+        );
+        return;
+      }
+
       setData(updated);
       setFormSettings(updatedSettings);
-      window.dispatchEvent(
-        new CustomEvent("ptvisaindo:flash-success", {
-          detail: "Pengaturan halaman Kontak berhasil disimpan.",
-        })
-      );
+      emitFlash("success", "Pengaturan halaman Kontak berhasil disimpan.");
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -98,30 +163,28 @@ export default function AdminContactIndexPage() {
     const latest = loadSiteData();
     const nextBranches = (latest.branches || []).filter((b) => b.id !== id);
     const updated = { ...latest, branches: nextBranches };
-    if (saveSiteData(updated)) {
-      setData(updated);
-      window.dispatchEvent(
-        new CustomEvent("ptvisaindo:flash-success", {
-          detail: "Kantor cabang berhasil dihapus.",
-        })
+
+    const saved = saveSiteData(updated);
+    if (!saved) {
+      emitFlash(
+        "error",
+        "Gagal menghapus kantor cabang dari penyimpanan browser."
       );
+      return;
     }
+
+    setData(updated);
+    emitFlash("success", "Kantor cabang berhasil dihapus.");
   }
 
-  const heroMedia = val("contact_hero_media", "/images/bg-visa-batubara.png");
-  const isHeroVideo =
-    /\.(mp4|webm|mov)$/i.test(heroMedia) ||
-    heroMedia.startsWith("data:video/");
+  const heroMedia = val("contact_hero_media", DEFAULT_HERO_MEDIA);
+  const isHeroVideo = isVideoMediaUrl(heroMedia);
 
   const offices = [1, 2, 3].map((num) => ({
     num,
     imgPath: val(
       `contact_office${num}_image`,
-      [
-        "/images/office/kantor-pintu.jpg",
-        "/images/office/kantor-ruang-kerja.jpg",
-        "/images/office/kantor-meeting.jpg",
-      ][num - 1]
+      OFFICE_FALLBACK_IMAGES[num - 1]
     ),
   }));
 
@@ -139,10 +202,7 @@ export default function AdminContactIndexPage() {
             pusat, dan daftar kantor cabang
           </p>
         </div>
-        <Link
-          href="/admin/contact/branches/create"
-          className="btn btn-primary"
-        >
+        <Link href="/admin/contact/branches/create" className="btn btn-primary">
           <i className="bi bi-plus-lg me-1" /> Tambah Kantor Cabang
         </Link>
       </div>
@@ -152,39 +212,21 @@ export default function AdminContactIndexPage() {
         <div className="card-body">
           <form onSubmit={handleSavePageContent}>
             <ul className="nav nav-tabs mb-3" role="tablist">
-              <li className="nav-item">
-                <button
-                  type="button"
-                  className={`nav-link ${
-                    activeTab === "ct-hero" ? "active" : ""
-                  }`}
-                  onClick={() => setActiveTab("ct-hero")}
-                >
-                  1. Hero Banner (Foto / Video)
-                </button>
-              </li>
-              <li className="nav-item">
-                <button
-                  type="button"
-                  className={`nav-link ${
-                    activeTab === "ct-gallery" ? "active" : ""
-                  }`}
-                  onClick={() => setActiveTab("ct-gallery")}
-                >
-                  2. Fasilitas Kantor (3 Foto)
-                </button>
-              </li>
-              <li className="nav-item">
-                <button
-                  type="button"
-                  className={`nav-link ${
-                    activeTab === "ct-head" ? "active" : ""
-                  }`}
-                  onClick={() => setActiveTab("ct-head")}
-                >
-                  3. Info Kantor Pusat &amp; Peta
-                </button>
-              </li>
+              {[
+                { id: "ct-hero", label: "1. Hero Banner (Foto / Video)" },
+                { id: "ct-gallery", label: "2. Fasilitas Kantor (3 Foto)" },
+                { id: "ct-head", label: "3. Info Kantor Pusat & Peta" },
+              ].map((tab) => (
+                <li className="nav-item" key={tab.id}>
+                  <button
+                    type="button"
+                    className={`nav-link ${activeTab === tab.id ? "active" : ""}`}
+                    onClick={() => setActiveTab(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                </li>
+              ))}
             </ul>
 
             {/* TAB 1: HERO BANNER */}
@@ -204,11 +246,28 @@ export default function AdminContactIndexPage() {
                     </div>
                     {isHeroVideo ? (
                       <video
+                        ref={videoRef}
+                        key={
+                          heroMedia.startsWith("data:")
+                            ? heroMedia.slice(0, 64)
+                            : heroMedia
+                        }
                         src={heroMedia}
+                        poster={DEFAULT_HERO_MEDIA}
                         autoPlay
                         muted
                         loop
                         playsInline
+                        controls
+                        onLoadedData={() => {
+                          videoRef.current?.play().catch(() => {});
+                        }}
+                        onError={() =>
+                          emitFlash(
+                            "error",
+                            "Video gagal dimuat di browser. Pastikan format MP4 (H.264) valid atau gunakan URL/storage eksternal."
+                          )
+                        }
                         className="w-100 rounded"
                         style={{ height: 140, objectFit: "cover" }}
                       />
@@ -218,7 +277,16 @@ export default function AdminContactIndexPage() {
                         alt="Hero Kontak"
                         className="w-100 rounded"
                         style={{ height: 140, objectFit: "cover" }}
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = DEFAULT_HERO_MEDIA;
+                        }}
                       />
+                    )}
+                    {selectedMediaLabel && (
+                      <div className="small text-muted mt-1 text-truncate">
+                        Dipilih: {selectedMediaLabel}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -230,15 +298,42 @@ export default function AdminContactIndexPage() {
                     type="file"
                     id="hero_media"
                     accept="image/*,video/mp4,video/webm,video/quicktime"
-                    className="form-control mb-3"
+                    disabled={isUploading || isSaving}
+                    className="form-control mb-2"
                     onChange={(e) =>
-                      handleMediaUpload(
-                        e,
-                        "contact_hero_media",
-                        5 * 1024 * 1024
-                      )
+                      handleMediaUpload(e, "contact_hero_media", {
+                        maxVideoBytes: 25 * 1024 * 1024,
+                      })
                     }
                   />
+                  {isUploading && (
+                    <div className="small text-primary mb-2">
+                      Memproses / mengunggah media...
+                    </div>
+                  )}
+
+                  <div className="d-flex gap-2 mb-3">
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      placeholder="Atau URL / path video & gambar (mis. /videos/coal-barge-bg-1.mp4)"
+                      value={val("contact_hero_media")}
+                      onChange={(e) => {
+                        setSelectedMediaLabel("");
+                        setField("contact_hero_media", e.target.value);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-secondary text-nowrap"
+                      onClick={() => {
+                        setSelectedMediaLabel("");
+                        setField("contact_hero_media", DEFAULT_HERO_MEDIA);
+                      }}
+                    >
+                      Reset Default
+                    </button>
+                  </div>
 
                   <div className="row g-2">
                     <div className="col-md-4">
@@ -316,6 +411,11 @@ export default function AdminContactIndexPage() {
                           alt={`Kantor ${num}`}
                           className="w-100 rounded mb-2"
                           style={{ height: 130, objectFit: "cover" }}
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src =
+                              OFFICE_FALLBACK_IMAGES[num - 1];
+                          }}
                         />
                         <div className="mb-2">
                           <label className="form-label small mb-1">
@@ -324,13 +424,12 @@ export default function AdminContactIndexPage() {
                           <input
                             type="file"
                             accept="image/*"
+                            disabled={isUploading || isSaving}
                             className="form-control form-control-sm"
                             onChange={(e) =>
-                              handleMediaUpload(
-                                e,
-                                `contact_office${num}_image`,
-                                2 * 1024 * 1024
-                              )
+                              handleMediaUpload(e, `contact_office${num}_image`, {
+                                maxImageBytes: 8 * 1024 * 1024,
+                              })
                             }
                           />
                         </div>
@@ -475,13 +574,12 @@ export default function AdminContactIndexPage() {
                   <input
                     type="file"
                     accept="image/*"
+                    disabled={isUploading || isSaving}
                     className="form-control"
                     onChange={(e) =>
-                      handleMediaUpload(
-                        e,
-                        "contact_branches_bg",
-                        2 * 1024 * 1024
-                      )
+                      handleMediaUpload(e, "contact_branches_bg", {
+                        maxImageBytes: 8 * 1024 * 1024,
+                      })
                     }
                   />
                 </div>
@@ -489,9 +587,15 @@ export default function AdminContactIndexPage() {
             )}
 
             <div className="mt-4 pt-3 border-top">
-              <button type="submit" className="btn btn-primary">
-                <i className="bi bi-check-lg me-1" /> Simpan Pengaturan Halaman
-                Kontak
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={isSaving || isUploading}
+              >
+                <i className="bi bi-check-lg me-1" />
+                {isSaving
+                  ? "Menyimpan..."
+                  : "Simpan Pengaturan Halaman Kontak"}
               </button>
             </div>
           </form>

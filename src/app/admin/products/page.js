@@ -7,12 +7,26 @@ import {
   loadSiteData,
   saveSiteData,
 } from "@/data/siteStore";
+import { uploadAdminMedia } from "@/lib/uploadMedia";
 
 const DEFAULT_BANNER_MEDIA = "/images/tongkang-1.jpg";
+
+function emitFlash(type, detail) {
+  window.dispatchEvent(
+    new CustomEvent(
+      type === "error"
+        ? "ptvisaindo:flash-error"
+        : "ptvisaindo:flash-success",
+      { detail }
+    )
+  );
+}
 
 export default function AdminProductsIndexPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
   const [formSettings, setFormSettings] = useState(DEFAULT_SITE_DATA.settings);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     const syncData = () => {
@@ -43,45 +57,53 @@ export default function AdminProductsIndexPage() {
   function handleDeleteProduct(id) {
     if (!window.confirm("Yakin ingin menghapus produk ini?")) return;
     const latest = loadSiteData();
-    const nextProducts = (latest.products || []).filter((p) => p.id !== id);
+    const nextProducts = (latest.products || []).filter(
+      (p) => String(p.id) !== String(id)
+    );
     const updated = { ...latest, products: nextProducts };
 
-    if (saveSiteData(updated)) {
-      setData(updated);
-      window.dispatchEvent(
-        new CustomEvent("ptvisaindo:flash-success", {
-          detail: "Produk berhasil dihapus.",
-        })
-      );
-    }
-  }
-
-  function handleBannerMediaUpload(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const isVid = file.type.startsWith("video/");
-    const maxBytes = isVid ? 3 * 1024 * 1024 : 2 * 1024 * 1024;
-    if (file.size > maxBytes) {
-      alert(
-        isVid
-          ? "Ukuran video maksimal 3 MB untuk penyimpanan browser. Untuk video HD, letakkan file di /public/videos/."
-          : "Ukuran gambar maksimal 2 MB."
-      );
+    if (!saveSiteData(updated)) {
+      emitFlash("error", "Gagal menghapus produk dari browser.");
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setFormSettings((prev) => ({
-          ...prev,
-          product_banner_image: reader.result,
-          product_banner_type: isVid ? "video" : "image",
-        }));
-      }
-    };
-    reader.readAsDataURL(file);
+    setData(updated);
+    emitFlash("success", "Produk berhasil dihapus.");
+  }
+
+  async function handleBannerMediaUpload(e) {
+    const input = e.target;
+    const file = input?.files?.[0];
+    if (!file) return;
+
+    setIsUploading(true);
+    try {
+      const result = await uploadAdminMedia(file, {
+        maxVideoBytes: 3 * 1024 * 1024,
+        maxImageBytes: 8 * 1024 * 1024,
+        maxImageWidth: 1600,
+        imageQuality: 0.8,
+      });
+
+      setFormSettings((prev) => ({
+        ...prev,
+        product_banner_image: result.url,
+        product_banner_type: result.kind,
+      }));
+      emitFlash(
+        "success",
+        result.kind === "video"
+          ? "Video banner berhasil dimuat. Klik Simpan Pengaturan untuk menerapkan."
+          : result.compressed
+          ? "Gambar banner berhasil dikompresi. Klik Simpan Pengaturan untuk menerapkan."
+          : "Gambar banner berhasil dimuat. Klik Simpan Pengaturan untuk menerapkan."
+      );
+    } catch (err) {
+      emitFlash("error", err?.message || "Gagal memproses media banner.");
+    } finally {
+      setIsUploading(false);
+      if (input) input.value = "";
+    }
   }
 
   function handleResetBanner() {
@@ -98,44 +120,46 @@ export default function AdminProductsIndexPage() {
       settings: updatedSettings,
     };
 
-    if (saveSiteData(updated)) {
-      setData(updated);
-      setFormSettings(updatedSettings);
-      window.dispatchEvent(
-        new CustomEvent("ptvisaindo:flash-success", {
-          detail: "Banner produk dikembalikan ke gambar bawaan.",
-        })
-      );
-    }
-  }
-
-  function handleSavePageContent(e) {
-    e.preventDefault();
-    const latest = loadSiteData();
-    const updatedSettings = {
-      ...DEFAULT_SITE_DATA.settings,
-      ...(latest.settings || {}),
-      ...formSettings,
-    };
-    const updated = {
-      ...latest,
-      settings: updatedSettings,
-    };
-
     if (!saveSiteData(updated)) {
-      alert(
-        "Gagal menyimpan pengaturan. Kemungkinan ukuran gambar/video melebihi batas localStorage browser."
-      );
+      emitFlash("error", "Gagal mereset banner produk.");
       return;
     }
 
     setData(updated);
     setFormSettings(updatedSettings);
-    window.dispatchEvent(
-      new CustomEvent("ptvisaindo:flash-success", {
-        detail: "Pengaturan halaman produk berhasil disimpan.",
-      })
-    );
+    emitFlash("success", "Banner produk dikembalikan ke gambar bawaan.");
+  }
+
+  function handleSavePageContent(e) {
+    e.preventDefault();
+    setIsSaving(true);
+
+    try {
+      const latest = loadSiteData();
+      const updatedSettings = {
+        ...DEFAULT_SITE_DATA.settings,
+        ...(latest.settings || {}),
+        ...formSettings,
+      };
+      const updated = {
+        ...latest,
+        settings: updatedSettings,
+      };
+
+      if (!saveSiteData(updated)) {
+        emitFlash(
+          "error",
+          "Gagal menyimpan pengaturan. Kemungkinan ukuran gambar/video melebihi batas localStorage browser."
+        );
+        return;
+      }
+
+      setData(updated);
+      setFormSettings(updatedSettings);
+      emitFlash("success", "Pengaturan halaman produk berhasil disimpan.");
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   const products = [...(data.products || [])].sort(
@@ -209,12 +233,16 @@ export default function AdminProductsIndexPage() {
                         {product.image ? (
                           <img
                             src={product.image}
-                            alt={product.title}
+                            alt={product.title || "Produk"}
                             className="img-thumbnail"
                             style={{
                               width: 90,
                               height: 60,
                               objectFit: "cover",
+                            }}
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = DEFAULT_BANNER_MEDIA;
                             }}
                           />
                         ) : (
@@ -289,6 +317,7 @@ export default function AdminProductsIndexPage() {
             <button
               type="button"
               onClick={handleResetBanner}
+              disabled={isUploading || isSaving}
               className="btn btn-sm btn-outline-danger"
             >
               <i className="bi bi-arrow-counterclockwise" /> Reset ke Default
@@ -318,18 +347,23 @@ export default function AdminProductsIndexPage() {
                     alt="Banner Produk"
                     className="w-100 rounded border"
                     style={{ height: 150, objectFit: "cover" }}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = DEFAULT_BANNER_MEDIA;
+                    }}
                   />
                 )}
               </div>
               <div className="col-md-8">
                 <label htmlFor="banner_media" className="form-label">
-                  Ganti Background Banner (Gambar JPG/PNG/WebP maks. 2 MB atau
-                  Video MP4/WebM maks. 3 MB)
+                  Ganti Background Banner (Gambar otomatis dikompresi atau Video
+                  MP4/WebM maks. 3 MB)
                 </label>
                 <input
                   type="file"
                   id="banner_media"
                   accept="image/*,video/mp4,video/webm,video/quicktime"
+                  disabled={isUploading || isSaving}
                   className="form-control"
                   onChange={handleBannerMediaUpload}
                 />
@@ -338,6 +372,11 @@ export default function AdminProductsIndexPage() {
                   <strong>video</strong>. Jika video diunggah, video otomatis
                   diputar berulang (autoplay &amp; loop).
                 </div>
+                {isUploading && (
+                  <div className="form-text text-primary">
+                    Memproses media banner...
+                  </div>
+                )}
               </div>
             </div>
 
@@ -412,9 +451,13 @@ export default function AdminProductsIndexPage() {
               </div>
             </div>
 
-            <button type="submit" className="btn btn-primary">
-              <i className="bi bi-check-lg me-1" /> Simpan Pengaturan Halaman
-              Produk
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={isUploading || isSaving}
+            >
+              <i className="bi bi-check-lg me-1" />{" "}
+              {isSaving ? "Menyimpan..." : "Simpan Pengaturan Halaman Produk"}
             </button>
           </form>
         </div>

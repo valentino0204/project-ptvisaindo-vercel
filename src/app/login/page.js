@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { loadSiteData } from "@/data/siteStore";
 
+const MAX_ATTEMPTS = 6;
+const LOCKOUT_MS = 60 * 1000;
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -14,19 +17,24 @@ export default function LoginPage() {
   const [logoError, setLogoError] = useState(false);
   const [errors, setErrors] = useState({});
   const [attempts, setAttempts] = useState(0);
+  const [lockedUntil, setLockedUntil] = useState(0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   function handleSubmit(e) {
     e.preventDefault();
     const nextErrors = {};
+    const now = Date.now();
 
-    if (attempts >= 6) {
-      nextErrors.email =
-        "Terlalu banyak percobaan login. Silakan muat ulang halaman dalam 1 menit.";
-      setErrors(nextErrors);
+    if (lockedUntil > now) {
+      const sisaDetik = Math.ceil((lockedUntil - now) / 1000);
+      setErrors({
+        email: `Terlalu banyak percobaan login. Coba lagi dalam ${sisaDetik} detik.`,
+      });
       return;
     }
 
-    if (!email.trim()) {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
       nextErrors.email = "Email administrator wajib diisi.";
     }
     if (!password) {
@@ -38,47 +46,80 @@ export default function LoginPage() {
       return;
     }
 
-    const data = loadSiteData();
-    const matchedUser = (data.users || []).find(
-      (u) => u.email.toLowerCase() === email.trim().toLowerCase()
-    );
+    setIsSubmitting(true);
+    try {
+      const data = loadSiteData();
+      const users = Array.isArray(data?.users) ? data.users : [];
+      const matchedUser = users.find(
+        (u) => String(u.email || "").trim().toLowerCase() === cleanEmail
+      );
 
-    const validPassword =
-      (matchedUser &&
-        (matchedUser.password ? matchedUser.password === password : password === "admin123")) ||
-      (email.trim().toLowerCase() === "admin@visaindo.co.id" &&
-        password === "admin123");
+      const isFallbackAdmin =
+        cleanEmail === "admin@visaindo.co.id" && password === "admin123";
+      const validPassword = matchedUser
+        ? matchedUser.password
+          ? matchedUser.password === password
+          : password === "admin123"
+        : isFallbackAdmin;
 
-    if (!validPassword) {
-      setAttempts((prev) => prev + 1);
-      setErrors({
-        email:
-          "Email atau password salah. (Default: admin@ptvisaindo.com / admin123)",
-      });
-      return;
+      if (!validPassword) {
+        const nextAttempts = attempts + 1;
+        setAttempts(nextAttempts);
+        if (nextAttempts >= MAX_ATTEMPTS) {
+          setLockedUntil(Date.now() + LOCKOUT_MS);
+          setErrors({
+            email:
+              "Terlalu banyak percobaan login. Silakan tunggu 1 menit sebelum mencoba lagi.",
+          });
+        } else {
+          setErrors({
+            email: "Email atau password salah.",
+          });
+        }
+        return;
+      }
+
+      setAttempts(0);
+      setLockedUntil(0);
+
+      const sessionPayload = {
+        id: matchedUser?.id ?? "default-admin",
+        name: matchedUser?.name || "Administrator PT Visa Indo",
+        email: matchedUser?.email || cleanEmail,
+        role: matchedUser?.role || "Super Admin",
+        remember,
+        loggedInAt: Date.now(),
+      };
+
+      window.localStorage.setItem(
+        "ptvisaindo_admin_session",
+        JSON.stringify(sessionPayload)
+      );
+
+      const isHttps =
+        typeof window !== "undefined" &&
+        window.location.protocol === "https:";
+      const maxAgeAttr = remember ? "; max-age=2592000" : "";
+      document.cookie = `ptvisaindo_admin=1; path=/; SameSite=Lax${maxAgeAttr}${
+        isHttps ? "; Secure" : ""
+      }`;
+
+      router.push("/admin/dashboard");
+    } finally {
+      setIsSubmitting(false);
     }
-
-    const sessionPayload = {
-      name: matchedUser?.name || "Administrator PT Visa Indo",
-      email: matchedUser?.email || email.trim(),
-      role: matchedUser?.role || "Super Admin",
-      remember,
-      loggedInAt: Date.now(),
-    };
-
-    window.localStorage.setItem(
-      "ptvisaindo_admin_session",
-      JSON.stringify(sessionPayload)
-    );
-    document.cookie = "ptvisaindo_admin=1; path=/;";
-    router.push("/admin/dashboard");
   }
 
   return (
     <>
       <style jsx global>{`
         .login-page-bg {
-          background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0f172a 100%);
+          background: linear-gradient(
+            135deg,
+            #0f172a 0%,
+            #1e3a8a 55%,
+            #0f172a 100%
+          );
           min-height: 100vh;
           position: relative;
         }
@@ -182,6 +223,7 @@ export default function LoginPage() {
                       type="email"
                       id="email"
                       name="email"
+                      autoComplete="email"
                       placeholder="admin@visaindo.co.id"
                       className={`form-control ${
                         errors.email ? "is-invalid" : ""
@@ -189,9 +231,9 @@ export default function LoginPage() {
                       value={email}
                       onChange={(e) => {
                         setEmail(e.target.value);
-                        if (errors.email) setErrors({ ...errors, email: "" });
+                        if (errors.email)
+                          setErrors((prev) => ({ ...prev, email: "" }));
                       }}
-                      autoFocus
                     />
                     {errors.email && (
                       <div className="invalid-feedback">{errors.email}</div>
@@ -214,6 +256,7 @@ export default function LoginPage() {
                       type={showPassword ? "text" : "password"}
                       id="password"
                       name="password"
+                      autoComplete="current-password"
                       placeholder="Masukkan password"
                       className={`form-control ${
                         errors.password ? "is-invalid" : ""
@@ -222,13 +265,14 @@ export default function LoginPage() {
                       onChange={(e) => {
                         setPassword(e.target.value);
                         if (errors.password)
-                          setErrors({ ...errors, password: "" });
+                          setErrors((prev) => ({ ...prev, password: "" }));
                       }}
                     />
                     <button
                       className="btn btn-outline-secondary"
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label="Tampilkan atau sembunyikan password"
                       title="Tampilkan / Sembunyikan Password"
                     >
                       <i
@@ -270,8 +314,10 @@ export default function LoginPage() {
                 <button
                   type="submit"
                   className="btn btn-primary btn-login w-100 text-white"
+                  disabled={isSubmitting}
                 >
-                  <i className="bi bi-box-arrow-in-right me-1" /> Masuk Sekarang
+                  <i className="bi bi-box-arrow-in-right me-1" />{" "}
+                  {isSubmitting ? "Memproses..." : "Masuk Sekarang"}
                 </button>
               </form>
             </div>

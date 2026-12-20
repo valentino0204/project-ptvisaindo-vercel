@@ -12,6 +12,17 @@ function cleanBranchName(rawName) {
     .trim();
 }
 
+function emitFlash(type, message) {
+  window.dispatchEvent(
+    new CustomEvent(
+      type === "error"
+        ? "ptvisaindo:flash-error"
+        : "ptvisaindo:flash-success",
+      { detail: message }
+    )
+  );
+}
+
 export default function AdminContactBranchCreatePage() {
   const router = useRouter();
   const [officeType, setOfficeType] = useState("branch");
@@ -24,6 +35,7 @@ export default function AdminContactBranchCreatePage() {
   const [mapQuery, setMapQuery] = useState("");
   const [sortOrder, setSortOrder] = useState(0);
   const [isActive, setIsActive] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
 
   function handleSubmit(e) {
     e.preventDefault();
@@ -31,46 +43,56 @@ export default function AdminContactBranchCreatePage() {
     const cleanedCity = city.trim();
     const cleanedAddress = address.trim();
 
-    if (!cleanedName || !cleanedCity || !cleanedAddress) return;
+    if (!cleanedName || !cleanedCity || !cleanedAddress) {
+      emitFlash("error", "Nama kantor, kota, dan alamat lengkap wajib diisi.");
+      return;
+    }
     if (/alamat lengkap/i.test(cleanedAddress)) {
-      alert("Mohon isi alamat lengkap yang valid (bukan teks placeholder).");
+      emitFlash(
+        "error",
+        "Mohon isi alamat lengkap yang valid (bukan teks placeholder)."
+      );
       return;
     }
 
-    const current = loadSiteData();
-    const existing = Array.isArray(current.branches) ? current.branches : [];
-    const nextId =
-      existing.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) +
-      1;
+    setIsSaving(true);
+    try {
+      const current = loadSiteData();
+      const existing = Array.isArray(current.branches) ? current.branches : [];
+      const nextId =
+        existing.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) +
+        1;
 
-    const newBranch = {
-      id: nextId,
-      name: cleanedName,
-      city: cleanedCity,
-      display_city: cleanedCity,
-      address: cleanedAddress,
-      email: email.trim(),
-      phone_display: phoneDisplay.trim(),
-      phone: phone.trim(),
-      whatsapp: "",
-      map_query: mapQuery.trim() || cleanedAddress,
-      sort_order: Number(sortOrder) || 0,
-      is_head_office: officeType === "head_office",
-      is_active: isActive,
-    };
+      const parsedSort = Number(sortOrder);
+      const safeSortOrder = Number.isFinite(parsedSort) ? parsedSort : 0;
 
-    const ok = saveSiteData({
-      ...current,
-      branches: [...existing, newBranch],
-    });
+      const newBranch = {
+        id: nextId,
+        name: cleanedName,
+        city: cleanedCity,
+        display_city: cleanedCity,
+        address: cleanedAddress,
+        email: email.trim(),
+        phone_display: phoneDisplay.trim(),
+        phone: phone.trim(),
+        whatsapp: "",
+        map_query: mapQuery.trim() || cleanedAddress,
+        sort_order: safeSortOrder,
+        is_head_office: officeType === "head_office",
+        is_active: isActive,
+      };
 
-    if (ok) {
-      window.dispatchEvent(
-        new CustomEvent("ptvisaindo:flash-success", {
-          detail: "Kantor cabang baru berhasil ditambahkan.",
-        })
-      );
-      router.push("/admin/contact");
+      const ok = saveSiteData({
+        ...current,
+        branches: [...existing, newBranch],
+      });
+
+      if (ok) {
+        emitFlash("success", "Kantor cabang baru berhasil ditambahkan.");
+        router.push("/admin/contact");
+      }
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -243,8 +265,13 @@ export default function AdminContactBranchCreatePage() {
             </div>
 
             <div className="mt-4 pt-3 border-top">
-              <button type="submit" className="btn btn-primary">
-                <i className="bi bi-check-lg me-1" /> Simpan Cabang
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={isSaving}
+              >
+                <i className="bi bi-check-lg me-1" />{" "}
+                {isSaving ? "Menyimpan..." : "Simpan Cabang"}
               </button>
               <Link href="/admin/contact" className="btn btn-secondary ms-2">
                 Batal
