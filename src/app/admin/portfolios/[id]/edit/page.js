@@ -6,6 +6,8 @@ import { useParams, useRouter } from "next/navigation";
 import { loadSiteData, saveSiteData } from "@/data/siteStore";
 import { uploadAdminMedia } from "@/lib/uploadMedia";
 
+const DEFAULT_PORTFOLIO_IMAGE = "/images/tongkang-1.jpg";
+
 function emitFlash(type, detail) {
   window.dispatchEvent(
     new CustomEvent(
@@ -67,6 +69,7 @@ function PortfolioEditForm({ portfolioId, initialValues }) {
         maxImageBytes: 8 * 1024 * 1024,
         maxImageWidth: 1280,
         imageQuality: 0.78,
+        preferBlobForImages: true,
       });
       if (result.kind !== "image") {
         throw new Error("Pilih file gambar (JPG, PNG, WEBP, atau GIF).");
@@ -74,7 +77,9 @@ function PortfolioEditForm({ portfolioId, initialValues }) {
       setCurrentImg(result.url);
       emitFlash(
         "success",
-        result.compressed
+        result.uploaded
+          ? "Gambar portofolio berhasil diunggah ke storage."
+          : result.compressed
           ? "Gambar portofolio berhasil dikompresi dan siap disimpan."
           : "Gambar portofolio berhasil dimuat."
       );
@@ -103,10 +108,15 @@ function PortfolioEditForm({ portfolioId, initialValues }) {
           : "";
 
       const parsedSort = Number(sortOrder);
-      const safeSortOrder = Number.isFinite(parsedSort) ? parsedSort : 0;
+      const safeSortOrder = Number.isFinite(parsedSort)
+        ? Math.max(0, Math.floor(parsedSort))
+        : 0;
 
       const current = loadSiteData();
-      const updatedPortfolios = (current.portfolios || []).map((p) =>
+      const existing = Array.isArray(current?.portfolios)
+        ? current.portfolios
+        : [];
+      const updatedPortfolios = existing.map((p) =>
         String(p.id) === String(portfolioId)
           ? {
               ...p,
@@ -129,17 +139,20 @@ function PortfolioEditForm({ portfolioId, initialValues }) {
       if (!ok) {
         emitFlash(
           "error",
-          "Gagal menyimpan perubahan. Kemungkinan ukuran gambar melebihi batas localStorage browser."
+          "Gagal menyimpan perubahan. Kemungkinan ukuran data melebihi batas localStorage browser."
         );
         return;
       }
 
       emitFlash("success", "Data portofolio berhasil diperbarui.");
+      router.refresh();
       router.push("/admin/portfolios");
     } finally {
       setIsSaving(false);
     }
   }
+
+  const isBusy = isUploading || isSaving;
 
   return (
     <div className="card shadow-sm">
@@ -212,6 +225,7 @@ function PortfolioEditForm({ portfolioId, initialValues }) {
               type="number"
               id="sort_order"
               min={0}
+              step={1}
               className="form-control"
               value={sortOrder}
               onChange={(e) => setSortOrder(e.target.value)}
@@ -222,35 +236,46 @@ function PortfolioEditForm({ portfolioId, initialValues }) {
           <div className="mb-3">
             <label className="form-label d-block">Gambar Saat Ini</label>
             {currentImg ? (
-              <img
-                src={currentImg}
-                alt={title || "Portofolio"}
-                className="img-thumbnail mb-2"
-                style={{ width: 160, height: 105, objectFit: "cover" }}
-                onError={(e) => {
-                  e.currentTarget.onerror = null;
-                  e.currentTarget.src = "/images/tongkang-1.jpg";
-                }}
-              />
+              <div className="mb-2">
+                <img
+                  key={currentImg}
+                  src={currentImg}
+                  alt={title || "Portofolio"}
+                  className="img-thumbnail d-block"
+                  style={{ width: 160, height: 105, objectFit: "cover" }}
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = DEFAULT_PORTFOLIO_IMAGE;
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline-danger btn-sm py-0 px-2 mt-1"
+                  disabled={isBusy}
+                  onClick={() => setCurrentImg("")}
+                >
+                  Hapus Gambar
+                </button>
+              </div>
             ) : (
               <p className="text-muted small mb-2">Belum ada gambar.</p>
             )}
 
             <label htmlFor="image" className="form-label d-block">
-              Ganti Gambar (Opsional — JPG, JPEG, PNG, WEBP, otomatis
-              dikompresi)
+              Ganti Gambar (Opsional — JPG, JPEG, PNG, WEBP, diunggah ke
+              storage)
             </label>
             <input
               type="file"
               id="image"
               accept=".jpg,.jpeg,.png,.webp,image/*"
-              disabled={isUploading || isSaving}
+              disabled={isBusy}
               className="form-control"
               onChange={handleImageFile}
             />
             {isUploading && (
               <div className="form-text text-primary">
-                Memproses dan mengompresi gambar...
+                Memproses dan mengunggah gambar...
               </div>
             )}
           </div>
@@ -272,7 +297,7 @@ function PortfolioEditForm({ portfolioId, initialValues }) {
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={isUploading || isSaving}
+              disabled={isBusy}
             >
               <i className="bi bi-check-lg" />{" "}
               {isSaving ? "Menyimpan..." : "Perbarui Portofolio"}
@@ -291,11 +316,14 @@ export default function AdminPortfoliosEditPage() {
   const params = useParams();
   const portfolioId = Array.isArray(params?.id) ? params.id[0] : params?.id;
 
-  const [snapshot, setSnapshot] = useState({
-    loaded: false,
-    found: true,
-    version: 0,
-    initialValues: null,
+  const [snapshot, setSnapshot] = useState(() => {
+    const initial = loadPortfolioSnapshot(portfolioId);
+    return {
+      loaded: true,
+      found: initial.found,
+      version: 0,
+      initialValues: initial.initialValues,
+    };
   });
 
   useEffect(() => {
@@ -309,12 +337,10 @@ export default function AdminPortfoliosEditPage() {
       }));
     };
 
-    const timer = window.setTimeout(syncFromStore, 0);
     window.addEventListener("ptvisaindo:data-updated", syncFromStore);
     window.addEventListener("storage", syncFromStore);
 
     return () => {
-      window.clearTimeout(timer);
       window.removeEventListener("ptvisaindo:data-updated", syncFromStore);
       window.removeEventListener("storage", syncFromStore);
     };

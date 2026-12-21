@@ -26,7 +26,7 @@ function emitFlash(type, message) {
 function loadBranchSnapshot(branchId) {
   const data = loadSiteData();
   const branch = (data?.branches || []).find(
-    (b) => Number(b.id) === branchId
+    (b) => String(b.id) === String(branchId)
   );
 
   if (!branch) {
@@ -89,11 +89,16 @@ function BranchEditForm({ branchId, initialValues }) {
     setIsSaving(true);
     try {
       const current = loadSiteData();
+      const existing = Array.isArray(current?.branches)
+        ? current.branches
+        : [];
       const parsedSort = Number(sortOrder);
-      const safeSortOrder = Number.isFinite(parsedSort) ? parsedSort : 0;
+      const safeSortOrder = Number.isFinite(parsedSort)
+        ? Math.max(0, Math.floor(parsedSort))
+        : 0;
 
-      const updatedBranches = (current.branches || []).map((b) =>
-        Number(b.id) === branchId
+      const updatedBranches = existing.map((b) =>
+        String(b.id) === String(branchId)
           ? {
               ...b,
               name: cleanedName,
@@ -116,10 +121,17 @@ function BranchEditForm({ branchId, initialValues }) {
         branches: updatedBranches,
       });
 
-      if (ok) {
-        emitFlash("success", "Kantor cabang berhasil diperbarui.");
-        router.push("/admin/contact");
+      if (!ok) {
+        emitFlash(
+          "error",
+          "Gagal memperbarui kantor cabang. Kemungkinan kuota localStorage browser penuh."
+        );
+        return;
       }
+
+      emitFlash("success", "Kantor cabang berhasil diperbarui.");
+      router.refresh();
+      router.push("/admin/contact");
     } finally {
       setIsSaving(false);
     }
@@ -255,6 +267,7 @@ function BranchEditForm({ branchId, initialValues }) {
                 value={sortOrder}
                 onChange={(e) => setSortOrder(e.target.value)}
                 min={0}
+                step={1}
               />
             </div>
 
@@ -295,15 +308,16 @@ function BranchEditForm({ branchId, initialValues }) {
 
 export default function AdminContactBranchEditPage() {
   const params = useParams();
-  const branchId = Number(
-    Array.isArray(params?.id) ? params.id[0] : params?.id
-  );
+  const branchId = Array.isArray(params?.id) ? params.id[0] : params?.id;
 
-  const [snapshot, setSnapshot] = useState({
-    loaded: false,
-    found: true,
-    version: 0,
-    initialValues: null,
+  const [snapshot, setSnapshot] = useState(() => {
+    const initial = loadBranchSnapshot(branchId);
+    return {
+      loaded: true,
+      found: initial.found,
+      version: 0,
+      initialValues: initial.initialValues,
+    };
   });
 
   useEffect(() => {
@@ -317,12 +331,10 @@ export default function AdminContactBranchEditPage() {
       }));
     };
 
-    const timer = window.setTimeout(syncFromStore, 0);
     window.addEventListener("ptvisaindo:data-updated", syncFromStore);
     window.addEventListener("storage", syncFromStore);
 
     return () => {
-      window.clearTimeout(timer);
       window.removeEventListener("ptvisaindo:data-updated", syncFromStore);
       window.removeEventListener("storage", syncFromStore);
     };

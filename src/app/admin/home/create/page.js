@@ -39,6 +39,7 @@ function HomeCreateForm({ initialValues }) {
   const [heroTitle, setHeroTitle] = useState(initialValues.heroTitle);
   const [heroSubtitle, setHeroSubtitle] = useState(initialValues.heroSubtitle);
   const [slide1, setSlide1] = useState("");
+  const [mediaError, setMediaError] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -58,6 +59,7 @@ function HomeCreateForm({ initialValues }) {
       });
 
       setSlide1(result.url);
+      setMediaError(false);
 
       emitFlash(
         "success",
@@ -75,6 +77,11 @@ function HomeCreateForm({ initialValues }) {
       setIsUploading(false);
       if (input) input.value = "";
     }
+  }
+
+  function handleClearMedia() {
+    setSlide1("");
+    setMediaError(false);
   }
 
   function handleSubmit(e) {
@@ -168,36 +175,50 @@ function HomeCreateForm({ initialValues }) {
             {slide1 && (
               <div className="mb-2">
                 {isPreviewVideo ? (
-                  <video
-                    key={slide1}
-                    src={slide1}
-                    autoPlay
-                    controls
-                    muted
-                    loop
-                    playsInline
-                    className="rounded border d-block"
-                    style={{ maxWidth: 280, maxHeight: 160 }}
-                  />
+                  mediaError ? (
+                    <div className="alert alert-warning py-2 small mb-2">
+                      Video gagal dimuat (kemungkinan sudah dihapus dari Blob).
+                    </div>
+                  ) : (
+                    <video
+                      key={slide1}
+                      src={slide1}
+                      autoPlay
+                      controls
+                      muted
+                      loop
+                      playsInline
+                      className="rounded border d-block"
+                      style={{ maxWidth: 280, maxHeight: 160 }}
+                      onError={() => setMediaError(true)}
+                    />
+                  )
                 ) : (
                   <img
                     key={slide1}
-                    src={slide1}
+                    src={mediaError ? "/images/tongkang-1.jpg" : slide1}
                     alt="Preview Slide 1"
                     className="img-thumbnail d-block"
                     style={{ width: 220, height: 120, objectFit: "cover" }}
-                    onError={(e) => {
-                      e.currentTarget.onerror = null;
-                      e.currentTarget.src = "/images/tongkang-1.jpg";
-                    }}
+                    onError={() => setMediaError(true)}
                   />
                 )}
-                <div
-                  className="text-muted small text-truncate mt-1"
-                  style={{ maxWidth: 360 }}
-                  title={slide1}
-                >
-                  {slide1}
+                <div className="d-flex align-items-center gap-2 mt-1">
+                  <div
+                    className="text-muted small text-truncate"
+                    style={{ maxWidth: 320 }}
+                    title={slide1}
+                  >
+                    {slide1}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-outline-danger btn-sm py-0 px-2"
+                    onClick={handleClearMedia}
+                    disabled={isUploading || isSaving}
+                  >
+                    Hapus
+                  </button>
                 </div>
               </div>
             )}
@@ -238,7 +259,7 @@ function HomeCreateForm({ initialValues }) {
 export default function AdminHomeCreatePage() {
   const [snapshot, setSnapshot] = useState(() => ({
     version: 0,
-    values: { heroTitle: "", heroSubtitle: "" },
+    values: getHomeCreateSnapshot(),
   }));
 
   useEffect(() => {
@@ -249,12 +270,10 @@ export default function AdminHomeCreatePage() {
       }));
     };
 
-    const timer = window.setTimeout(syncFromStore, 0);
     window.addEventListener("ptvisaindo:data-updated", syncFromStore);
     window.addEventListener("storage", syncFromStore);
 
     return () => {
-      window.clearTimeout(timer);
       window.removeEventListener("ptvisaindo:data-updated", syncFromStore);
       window.removeEventListener("storage", syncFromStore);
     };

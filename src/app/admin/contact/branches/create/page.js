@@ -58,13 +58,19 @@ export default function AdminContactBranchCreatePage() {
     setIsSaving(true);
     try {
       const current = loadSiteData();
-      const existing = Array.isArray(current.branches) ? current.branches : [];
+      const existing = Array.isArray(current?.branches)
+        ? current.branches
+        : [];
       const nextId =
-        existing.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) +
-        1;
+        existing.reduce(
+          (max, item) => Math.max(max, Number(item?.id) || 0),
+          0
+        ) + 1;
 
       const parsedSort = Number(sortOrder);
-      const safeSortOrder = Number.isFinite(parsedSort) ? parsedSort : 0;
+      const safeSortOrder = Number.isFinite(parsedSort)
+        ? Math.max(0, Math.floor(parsedSort))
+        : 0;
 
       const newBranch = {
         id: nextId,
@@ -87,10 +93,17 @@ export default function AdminContactBranchCreatePage() {
         branches: [...existing, newBranch],
       });
 
-      if (ok) {
-        emitFlash("success", "Kantor cabang baru berhasil ditambahkan.");
-        router.push("/admin/contact");
+      if (!ok) {
+        emitFlash(
+          "error",
+          "Gagal menyimpan kantor cabang. Kemungkinan kuota localStorage browser penuh."
+        );
+        return;
       }
+
+      emitFlash("success", "Kantor cabang baru berhasil ditambahkan.");
+      router.refresh();
+      router.push("/admin/contact");
     } finally {
       setIsSaving(false);
     }
@@ -245,6 +258,7 @@ export default function AdminContactBranchCreatePage() {
                   value={sortOrder}
                   onChange={(e) => setSortOrder(e.target.value)}
                   min={0}
+                  step={1}
                 />
               </div>
 

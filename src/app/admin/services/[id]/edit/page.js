@@ -37,7 +37,7 @@ function loadServiceSnapshot(serviceId) {
     found: true,
     initialValues: {
       title: target.title || "",
-      icon: target.icon || "",
+      icon: target.icon || "bi-briefcase",
       description: target.description || "",
       sortOrder: target.sort_order ?? 0,
       isActive: target.is_active !== false,
@@ -66,18 +66,20 @@ function ServiceEditForm({ serviceId, initialValues }) {
     try {
       const parsedSort = Number(sortOrder);
       const safeSortOrder = Number.isFinite(parsedSort)
-        ? Math.max(0, parsedSort)
+        ? Math.max(0, Math.floor(parsedSort))
         : 0;
-      const cleanIcon = icon.trim();
+      const normalizedIcon = normalizeIconClass(icon);
 
       const current = loadSiteData();
-      const existing = Array.isArray(current.services) ? current.services : [];
+      const existing = Array.isArray(current?.services)
+        ? current.services
+        : [];
       const updatedServices = existing.map((s) =>
         String(s.id) === String(serviceId)
           ? {
               ...s,
               title: cleanTitle,
-              icon: cleanIcon,
+              icon: normalizedIcon,
               description: description.trim(),
               sort_order: safeSortOrder,
               is_active: isActive,
@@ -99,6 +101,7 @@ function ServiceEditForm({ serviceId, initialValues }) {
       }
 
       emitFlash("success", "Layanan berhasil diperbarui.");
+      router.refresh();
       router.push("/admin/services");
     } finally {
       setIsSaving(false);
@@ -170,6 +173,7 @@ function ServiceEditForm({ serviceId, initialValues }) {
               type="number"
               id="sort_order"
               min={0}
+              step={1}
               className="form-control"
               value={sortOrder}
               onChange={(e) => setSortOrder(e.target.value)}

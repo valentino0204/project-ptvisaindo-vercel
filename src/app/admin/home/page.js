@@ -20,6 +20,100 @@ function emitFlash(type, detail) {
   );
 }
 
+function MediaErrorBox({ message, onReset, disabled }) {
+  return (
+    <div className="alert alert-warning py-2 px-2 small mb-2">
+      <div>{message}</div>
+      {onReset && (
+        <button
+          type="button"
+          className="btn btn-outline-dark btn-sm py-0 px-2 mt-1"
+          disabled={disabled}
+          onClick={onReset}
+        >
+          Reset ke Default
+        </button>
+      )}
+    </div>
+  );
+}
+
+function MediaSurface({
+  url,
+  alt,
+  fallbackSrc,
+  isVideo,
+  videoClassName,
+  videoStyle,
+  imgClassName,
+  imgStyle,
+  errorLabel,
+  onClear,
+  disabled,
+}) {
+  const [hasError, setHasError] = useState(false);
+
+  if (!url) {
+    return (
+      <div
+        className="border rounded bg-white text-muted small d-flex align-items-center justify-content-center mb-2"
+        style={videoStyle || imgStyle}
+      >
+        Belum ada media
+      </div>
+    );
+  }
+
+  if (isVideo) {
+    if (hasError) {
+      return (
+        <MediaErrorBox
+          message={
+            errorLabel ||
+            "Video gagal dimuat (kemungkinan sudah dihapus dari Blob)."
+          }
+          onReset={onClear}
+          disabled={disabled}
+        />
+      );
+    }
+
+    return (
+      <video
+        src={url}
+        autoPlay
+        muted
+        loop
+        playsInline
+        controls
+        preload="metadata"
+        className={videoClassName}
+        style={videoStyle}
+        onError={() => setHasError(true)}
+      />
+    );
+  }
+
+  return (
+    <img
+      src={hasError && fallbackSrc ? fallbackSrc : url}
+      alt={alt}
+      className={imgClassName}
+      style={imgStyle}
+      onError={() => setHasError(true)}
+    />
+  );
+}
+
+function SafeMediaPreview(props) {
+  return (
+    <MediaSurface
+      key={`${props.isVideo ? "v" : "i"}:${props.url || ""}`}
+      {...props}
+    />
+  );
+}
+
 export default function AdminHomeIndexPage() {
   const [activeTab, setActiveTab] = useState("hm-hero");
   const [formSettings, setFormSettings] = useState(DEFAULT_SITE_DATA.settings);
@@ -131,11 +225,13 @@ export default function AdminHomeIndexPage() {
 
   const slides = [1, 2, 3].map((num) => ({
     num,
+    fallback: `/images/tongkang-${num}.jpg`,
     path: val(`home_hero_slide${num}`, `/images/tongkang-${num}.jpg`),
   }));
 
   const srvVideo = val("home_services_video", "/videos/coal-barge-bg-1.mp4");
   const isSrvVideo = isVideoMediaUrl(srvVideo);
+  const isBusy = isUploading || isSaving;
 
   return (
     <div>
@@ -228,7 +324,7 @@ export default function AdminHomeIndexPage() {
                 </p>
 
                 <div className="row g-3 mb-4">
-                  {slides.map(({ num, path }) => {
+                  {slides.map(({ num, path, fallback }) => {
                     const isVideo = isVideoMediaUrl(path);
                     return (
                       <div key={num} className="col-md-4">
@@ -246,37 +342,21 @@ export default function AdminHomeIndexPage() {
                             </span>
                           </div>
 
-                          {isVideo ? (
-                            <video
-                              key={path}
-                              src={path}
-                              autoPlay
-                              muted
-                              loop
-                              playsInline
-                              controls
-                              className="w-100 rounded mb-2 border"
-                              style={{ height: 130, objectFit: "cover" }}
-                              onError={() =>
-                                emitFlash(
-                                  "error",
-                                  `Video Slide ${num} gagal dimuat.`
-                                )
-                              }
-                            />
-                          ) : (
-                            <img
-                              key={path}
-                              src={path}
-                              alt={`Slide ${num}`}
-                              className="w-100 rounded mb-2 border"
-                              style={{ height: 130, objectFit: "cover" }}
-                              onError={(e) => {
-                                e.currentTarget.onerror = null;
-                                e.currentTarget.src = `/images/tongkang-${num}.jpg`;
-                              }}
-                            />
-                          )}
+                          <SafeMediaPreview
+                            url={path}
+                            alt={`Slide ${num}`}
+                            fallbackSrc={fallback}
+                            isVideo={isVideo}
+                            videoClassName="w-100 rounded mb-2 border"
+                            videoStyle={{ height: 130, objectFit: "cover" }}
+                            imgClassName="w-100 rounded mb-2 border"
+                            imgStyle={{ height: 130, objectFit: "cover" }}
+                            errorLabel={`Video Slide ${num} gagal dimuat.`}
+                            disabled={isBusy}
+                            onClear={() =>
+                              setField(`home_hero_slide${num}`, fallback)
+                            }
+                          />
 
                           <div
                             className="text-muted small text-truncate mb-2"
@@ -291,7 +371,7 @@ export default function AdminHomeIndexPage() {
                           <input
                             type="file"
                             accept="image/*,video/mp4,video/webm,video/quicktime"
-                            disabled={isUploading || isSaving}
+                            disabled={isBusy}
                             className="form-control form-control-sm"
                             onChange={(e) =>
                               handleMediaUpload(e, `home_hero_slide${num}`)
@@ -512,27 +592,24 @@ export default function AdminHomeIndexPage() {
               <div>
                 <div className="row g-3 mb-4 align-items-center">
                   <div className="col-md-4">
-                    {isSrvVideo ? (
-                      <video
-                        key={srvVideo}
-                        src={srvVideo}
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        controls
-                        className="w-100 rounded border"
-                        style={{ height: 150, objectFit: "cover" }}
-                      />
-                    ) : (
-                      <img
-                        key={srvVideo}
-                        src={srvVideo}
-                        alt="Preview Layanan"
-                        className="w-100 rounded border"
-                        style={{ height: 150, objectFit: "cover" }}
-                      />
-                    )}
+                    <SafeMediaPreview
+                      url={srvVideo}
+                      alt="Preview Layanan"
+                      fallbackSrc="/images/tongkang-1.jpg"
+                      isVideo={isSrvVideo}
+                      videoClassName="w-100 rounded border"
+                      videoStyle={{ height: 150, objectFit: "cover" }}
+                      imgClassName="w-100 rounded border"
+                      imgStyle={{ height: 150, objectFit: "cover" }}
+                      errorLabel="Video layanan gagal dimuat (kemungkinan sudah dihapus dari Blob)."
+                      disabled={isBusy}
+                      onClear={() =>
+                        setField(
+                          "home_services_video",
+                          "/videos/coal-barge-bg-1.mp4"
+                        )
+                      }
+                    />
                   </div>
                   <div className="col-md-8">
                     <label htmlFor="services_video" className="form-label">
@@ -543,7 +620,7 @@ export default function AdminHomeIndexPage() {
                       type="file"
                       id="services_video"
                       accept="video/mp4,video/webm,video/quicktime"
-                      disabled={isUploading || isSaving}
+                      disabled={isBusy}
                       className="form-control"
                       onChange={(e) =>
                         handleMediaUpload(e, "home_services_video")
@@ -664,7 +741,7 @@ export default function AdminHomeIndexPage() {
               <button
                 type="submit"
                 className="btn btn-primary"
-                disabled={isUploading || isSaving}
+                disabled={isBusy}
               >
                 <i className="bi bi-check-lg me-1" />{" "}
                 {isUploading

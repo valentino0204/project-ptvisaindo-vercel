@@ -18,22 +18,29 @@ function emitFlash(type, message) {
 export default function AdminAboutIndexPage() {
   const [activeTab, setActiveTab] = useState("ab-header");
   const [isSaving, setIsSaving] = useState(false);
-  const [formSettings, setFormSettings] = useState(() => ({
-    ...DEFAULT_SITE_DATA.settings,
-  }));
+  const [formSettings, setFormSettings] = useState(() => {
+    const current = loadSiteData();
+    return {
+      ...DEFAULT_SITE_DATA.settings,
+      ...(current?.settings || {}),
+    };
+  });
 
   useEffect(() => {
     const syncFromStore = () => {
       const current = loadSiteData();
       setFormSettings({
         ...DEFAULT_SITE_DATA.settings,
-        ...(current.settings || {}),
+        ...(current?.settings || {}),
       });
     };
 
-    syncFromStore();
     window.addEventListener("storage", syncFromStore);
-    return () => window.removeEventListener("storage", syncFromStore);
+    window.addEventListener("ptvisaindo:data-updated", syncFromStore);
+    return () => {
+      window.removeEventListener("storage", syncFromStore);
+      window.removeEventListener("ptvisaindo:data-updated", syncFromStore);
+    };
   }, []);
 
   const val = (key, fallback = "") =>
@@ -51,7 +58,7 @@ export default function AdminAboutIndexPage() {
       const latest = loadSiteData();
       const normalizedSettings = {
         ...DEFAULT_SITE_DATA.settings,
-        ...(latest.settings || {}),
+        ...(latest?.settings || {}),
         ...formSettings,
       };
 

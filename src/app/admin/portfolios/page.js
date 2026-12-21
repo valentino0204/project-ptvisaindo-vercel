@@ -8,6 +8,8 @@ import {
   saveSiteData,
 } from "@/data/siteStore";
 
+const DEFAULT_PORTFOLIO_IMAGE = "/images/tongkang-1.jpg";
+
 function emitFlash(type, detail) {
   window.dispatchEvent(
     new CustomEvent(
@@ -30,7 +32,7 @@ export default function AdminPortfoliosIndexPage() {
       setData(loaded);
       setFormSettings({
         ...DEFAULT_SITE_DATA.settings,
-        ...(loaded.settings || {}),
+        ...(loaded?.settings || {}),
       });
     };
 
@@ -53,7 +55,10 @@ export default function AdminPortfoliosIndexPage() {
   function handleDeletePortfolio(id) {
     if (!window.confirm("Yakin ingin menghapus data portofolio ini?")) return;
     const latest = loadSiteData();
-    const nextPortfolios = (latest.portfolios || []).filter(
+    const existing = Array.isArray(latest?.portfolios)
+      ? latest.portfolios
+      : [];
+    const nextPortfolios = existing.filter(
       (p) => String(p.id) !== String(id)
     );
     const updated = { ...latest, portfolios: nextPortfolios };
@@ -75,7 +80,7 @@ export default function AdminPortfoliosIndexPage() {
       const latest = loadSiteData();
       const updatedSettings = {
         ...DEFAULT_SITE_DATA.settings,
-        ...(latest.settings || {}),
+        ...(latest?.settings || {}),
         ...formSettings,
       };
       const updated = {
@@ -99,7 +104,7 @@ export default function AdminPortfoliosIndexPage() {
     }
   }
 
-  const portfolios = [...(data.portfolios || [])].sort(
+  const portfolios = [...(data?.portfolios || [])].sort(
     (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
   );
 
@@ -145,13 +150,14 @@ export default function AdminPortfoliosIndexPage() {
                     <td>
                       {portfolio.image ? (
                         <img
+                          key={portfolio.image}
                           src={portfolio.image}
                           alt={portfolio.title || "Portofolio"}
                           className="img-thumbnail"
                           style={{ width: 90, height: 60, objectFit: "cover" }}
                           onError={(e) => {
                             e.currentTarget.onerror = null;
-                            e.currentTarget.src = "/images/tongkang-1.jpg";
+                            e.currentTarget.src = DEFAULT_PORTFOLIO_IMAGE;
                           }}
                         />
                       ) : (

@@ -44,19 +44,24 @@ export default function AdminServicesCreatePage() {
     try {
       const parsedSort = Number(sortOrder);
       const safeSortOrder = Number.isFinite(parsedSort)
-        ? Math.max(0, parsedSort)
+        ? Math.max(0, Math.floor(parsedSort))
         : 0;
 
+      const normalizedIcon = normalizeIconClass(icon);
       const current = loadSiteData();
-      const existing = Array.isArray(current.services) ? current.services : [];
+      const existing = Array.isArray(current?.services)
+        ? current.services
+        : [];
       const nextId =
-        existing.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) +
-        1;
+        existing.reduce(
+          (max, item) => Math.max(max, Number(item?.id) || 0),
+          0
+        ) + 1;
 
       const newService = {
         id: nextId,
         title: cleanTitle,
-        icon: icon.trim(),
+        icon: normalizedIcon,
         description: description.trim(),
         sort_order: safeSortOrder,
         is_active: isActive,
@@ -76,6 +81,7 @@ export default function AdminServicesCreatePage() {
       }
 
       emitFlash("success", "Layanan baru berhasil ditambahkan.");
+      router.refresh();
       router.push("/admin/services");
     } finally {
       setIsSaving(false);
@@ -159,6 +165,7 @@ export default function AdminServicesCreatePage() {
                 type="number"
                 id="sort_order"
                 min={0}
+                step={1}
                 className="form-control"
                 value={sortOrder}
                 onChange={(e) => setSortOrder(e.target.value)}

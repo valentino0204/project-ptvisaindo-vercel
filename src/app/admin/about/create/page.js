@@ -60,10 +60,17 @@ function AboutCreateForm({ initialValues }) {
       };
 
       const ok = saveSiteData(updated);
-      if (ok) {
-        emitFlash("success", "Konten Tentang Kami berhasil disimpan.");
-        router.push("/admin/about");
+      if (!ok) {
+        emitFlash(
+          "error",
+          "Gagal menyimpan konten Tentang Kami. Kemungkinan kuota localStorage browser penuh."
+        );
+        return;
       }
+
+      emitFlash("success", "Konten Tentang Kami berhasil disimpan.");
+      router.refresh();
+      router.push("/admin/about");
     } finally {
       setIsSaving(false);
     }
@@ -122,7 +129,7 @@ function AboutCreateForm({ initialValues }) {
 export default function AdminAboutCreatePage() {
   const [snapshot, setSnapshot] = useState(() => ({
     version: 0,
-    values: { title: "", description: "" },
+    values: getAboutCreateSnapshot(),
   }));
 
   useEffect(() => {
@@ -133,12 +140,10 @@ export default function AdminAboutCreatePage() {
       }));
     };
 
-    const timer = window.setTimeout(syncFromStore, 0);
     window.addEventListener("ptvisaindo:data-updated", syncFromStore);
     window.addEventListener("storage", syncFromStore);
 
     return () => {
-      window.clearTimeout(timer);
       window.removeEventListener("ptvisaindo:data-updated", syncFromStore);
       window.removeEventListener("storage", syncFromStore);
     };

@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { loadSiteData, saveSiteData } from "@/data/siteStore";
 import { uploadAdminMedia } from "@/lib/uploadMedia";
 
+const DEFAULT_PORTFOLIO_IMAGE = "/images/tongkang-1.jpg";
+
 function emitFlash(type, detail) {
   window.dispatchEvent(
     new CustomEvent(
@@ -40,6 +42,7 @@ export default function AdminPortfoliosCreatePage() {
         maxImageBytes: 8 * 1024 * 1024,
         maxImageWidth: 1280,
         imageQuality: 0.78,
+        preferBlobForImages: true,
       });
       if (result.kind !== "image") {
         throw new Error("Pilih file gambar (JPG, PNG, WEBP, atau GIF).");
@@ -47,7 +50,9 @@ export default function AdminPortfoliosCreatePage() {
       setImage(result.url);
       emitFlash(
         "success",
-        result.compressed
+        result.uploaded
+          ? "Gambar portofolio berhasil diunggah ke storage."
+          : result.compressed
           ? "Gambar portofolio berhasil dikompresi dan siap disimpan."
           : "Gambar portofolio berhasil dimuat."
       );
@@ -76,15 +81,19 @@ export default function AdminPortfoliosCreatePage() {
           : "";
 
       const parsedSort = Number(sortOrder);
-      const safeSortOrder = Number.isFinite(parsedSort) ? parsedSort : 0;
+      const safeSortOrder = Number.isFinite(parsedSort)
+        ? Math.max(0, Math.floor(parsedSort))
+        : 0;
 
       const current = loadSiteData();
-      const existing = Array.isArray(current.portfolios)
+      const existing = Array.isArray(current?.portfolios)
         ? current.portfolios
         : [];
       const nextId =
-        existing.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) +
-        1;
+        existing.reduce(
+          (max, item) => Math.max(max, Number(item?.id) || 0),
+          0
+        ) + 1;
 
       const newPortfolio = {
         id: nextId,
@@ -105,17 +114,20 @@ export default function AdminPortfoliosCreatePage() {
       if (!ok) {
         emitFlash(
           "error",
-          "Gagal menyimpan portofolio. Kemungkinan ukuran gambar melebihi batas localStorage browser."
+          "Gagal menyimpan portofolio. Kemungkinan ukuran data melebihi batas localStorage browser."
         );
         return;
       }
 
       emitFlash("success", "Data portofolio baru berhasil ditambahkan.");
+      router.refresh();
       router.push("/admin/portfolios");
     } finally {
       setIsSaving(false);
     }
   }
+
+  const isBusy = isUploading || isSaving;
 
   return (
     <div>
@@ -201,6 +213,7 @@ export default function AdminPortfoliosCreatePage() {
                 type="number"
                 id="sort_order"
                 min={0}
+                step={1}
                 className="form-control"
                 value={sortOrder}
                 onChange={(e) => setSortOrder(e.target.value)}
@@ -210,32 +223,43 @@ export default function AdminPortfoliosCreatePage() {
 
             <div className="mb-3">
               <label htmlFor="image" className="form-label">
-                Gambar (Opsional — JPG, JPEG, PNG, WEBP, otomatis dikompresi)
+                Gambar (Opsional — JPG, JPEG, PNG, WEBP, diunggah ke storage)
               </label>
               <input
                 type="file"
                 id="image"
                 accept=".jpg,.jpeg,.png,.webp,image/*"
-                disabled={isUploading || isSaving}
+                disabled={isBusy}
                 className="form-control"
                 onChange={handleImageFile}
               />
               {isUploading && (
                 <div className="form-text text-primary">
-                  Memproses dan mengompresi gambar...
+                  Memproses dan mengunggah gambar...
                 </div>
               )}
               {image && (
-                <img
-                  src={image}
-                  alt="Preview Portofolio"
-                  className="img-thumbnail mt-2"
-                  style={{ width: 160, height: 105, objectFit: "cover" }}
-                  onError={(e) => {
-                    e.currentTarget.onerror = null;
-                    e.currentTarget.src = "/images/tongkang-1.jpg";
-                  }}
-                />
+                <div className="mt-2">
+                  <img
+                    key={image}
+                    src={image}
+                    alt="Preview Portofolio"
+                    className="img-thumbnail d-block"
+                    style={{ width: 160, height: 105, objectFit: "cover" }}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = DEFAULT_PORTFOLIO_IMAGE;
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-outline-danger btn-sm py-0 px-2 mt-1"
+                    disabled={isBusy}
+                    onClick={() => setImage("")}
+                  >
+                    Hapus Gambar
+                  </button>
+                </div>
               )}
             </div>
 
@@ -256,7 +280,7 @@ export default function AdminPortfoliosCreatePage() {
               <button
                 type="submit"
                 className="btn btn-primary"
-                disabled={isUploading || isSaving}
+                disabled={isBusy}
               >
                 <i className="bi bi-check-lg" />{" "}
                 {isSaving ? "Menyimpan..." : "Simpan Portofolio"}

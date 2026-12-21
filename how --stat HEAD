@@ -1,0 +1,19 @@
+[33mcommit 81d29c6a13ec1d3f728e0dbadfd152acf8c55f97[m[33m ([m[1;36mHEAD -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m
+Author: Jonathan <jonathanvbn507@gmail.com>
+Date:   Mon Dec 21 01:48:21 2026 +0700
+
+    feat(media): standardize Vercel Blob uploads and media previews across admin & public pages
+
+ src/app/admin/contact/page.js        | 15 [32m+++++++[m
+ src/app/admin/home/[id]/edit/page.js | 86 [32m++++++++++++++++++++++[m[31m--------------[m
+ src/app/admin/home/create/page.js    | 76 [32m+++++++++++++++++[m[31m--------------[m
+ src/app/admin/home/page.js           | 43 [32m++++++++++++++[m[31m----[m
+ src/app/admin/products/page.js       | 42 [32m++++++++++++[m[31m------[m
+ src/app/admin/services/page.js       | 33 [32m++++++++++[m[31m----[m
+ src/app/api/blob/upload/route.js     | 46 [32m+++++++++++++++++++[m
+ src/app/kontak/page.js               | 79 [32m+++++++++++++++++++[m[31m--------------[m
+ src/app/page.js                      | 22 [32m++++++[m[31m---[m
+ src/app/products/page.js             | 24 [32m+++++[m[31m-----[m
+ src/app/tentang-kami/page.js         | 12 [32m+++[m[31m--[m
+ src/lib/uploadMedia.js               | 53 [32m+++++++++++++[m[31m---------[m
+ 12 files changed, 362 insertions(+), 169 deletions(-)

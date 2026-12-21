@@ -22,6 +22,80 @@ function emitFlash(type, detail) {
   );
 }
 
+function BannerMediaSurface({ url, isVideo, disabled, onReset }) {
+  const [hasError, setHasError] = useState(false);
+
+  if (!url) {
+    return (
+      <div
+        className="w-100 rounded border bg-light text-muted small d-flex align-items-center justify-content-center"
+        style={{ height: 150 }}
+      >
+        Belum ada media banner
+      </div>
+    );
+  }
+
+  if (isVideo) {
+    if (hasError) {
+      return (
+        <div className="alert alert-warning py-2 px-3 small mb-0">
+          <div>
+            Video banner gagal dimuat (kemungkinan sudah dihapus dari Blob).
+          </div>
+          {onReset && (
+            <button
+              type="button"
+              className="btn btn-outline-dark btn-sm py-0 px-2 mt-2"
+              disabled={disabled}
+              onClick={onReset}
+            >
+              Reset ke Default
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <video
+        src={url}
+        autoPlay
+        muted
+        loop
+        playsInline
+        controls
+        preload="metadata"
+        className="w-100 rounded border"
+        style={{ height: 150, objectFit: "cover" }}
+        onError={() => setHasError(true)}
+      />
+    );
+  }
+
+  return (
+    <img
+      src={hasError ? DEFAULT_BANNER_MEDIA : url}
+      alt="Banner Produk"
+      className="w-100 rounded border"
+      style={{ height: 150, objectFit: "cover" }}
+      onError={() => setHasError(true)}
+    />
+  );
+}
+
+function BannerMediaPreview({ url, isVideo, disabled, onReset }) {
+  return (
+    <BannerMediaSurface
+      key={`${isVideo ? "v" : "i"}:${url || ""}`}
+      url={url}
+      isVideo={isVideo}
+      disabled={disabled}
+      onReset={onReset}
+    />
+  );
+}
+
 export default function AdminProductsIndexPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
   const [formSettings, setFormSettings] = useState(DEFAULT_SITE_DATA.settings);
@@ -115,8 +189,7 @@ export default function AdminProductsIndexPage() {
     }
   }
 
-  function handleResetBanner() {
-    if (!window.confirm("Kembalikan banner ke gambar bawaan?")) return;
+  function applyDefaultBannerState() {
     const latest = loadSiteData();
     const updatedSettings = {
       ...DEFAULT_SITE_DATA.settings,
@@ -131,12 +204,19 @@ export default function AdminProductsIndexPage() {
 
     if (!saveSiteData(updated)) {
       emitFlash("error", "Gagal mereset banner produk.");
-      return;
+      return false;
     }
 
     setData(updated);
     setFormSettings(updatedSettings);
-    emitFlash("success", "Banner produk dikembalikan ke gambar bawaan.");
+    return true;
+  }
+
+  function handleResetBanner() {
+    if (!window.confirm("Kembalikan banner ke gambar bawaan?")) return;
+    if (applyDefaultBannerState()) {
+      emitFlash("success", "Banner produk dikembalikan ke gambar bawaan.");
+    }
   }
 
   function handleSavePageContent(e) {
@@ -176,14 +256,15 @@ export default function AdminProductsIndexPage() {
   );
 
   const bannerMedia = val("product_banner_image", DEFAULT_BANNER_MEDIA);
-  const bannerType =
-    val("product_banner_type") ||
-    (isVideoMediaUrl(bannerMedia) ? "video" : "image");
+  const isBannerVideo =
+    isVideoMediaUrl(bannerMedia) || val("product_banner_type") === "video";
 
   const isCustomBanner =
     bannerMedia !== DEFAULT_BANNER_MEDIA &&
     bannerMedia !== "images/tongkang-1.jpg" &&
     bannerMedia !== "storage/images/tongkang-1.jpg";
+
+  const isBusy = isUploading || isSaving;
 
   return (
     <div>
@@ -324,7 +405,7 @@ export default function AdminProductsIndexPage() {
             <button
               type="button"
               onClick={handleResetBanner}
-              disabled={isUploading || isSaving}
+              disabled={isBusy}
               className="btn btn-sm btn-outline-danger"
             >
               <i className="bi bi-arrow-counterclockwise" /> Reset ke Default
@@ -338,31 +419,19 @@ export default function AdminProductsIndexPage() {
             </h6>
             <div className="row g-3 mb-4 align-items-center">
               <div className="col-md-4">
-                {bannerType === "video" ? (
-                  <video
-                    key={bannerMedia}
-                    src={bannerMedia}
-                    autoPlay
-                    muted
-                    loop
-                    playsInline
-                    controls
-                    className="w-100 rounded border"
-                    style={{ height: 150, objectFit: "cover" }}
-                  />
-                ) : (
-                  <img
-                    key={bannerMedia}
-                    src={bannerMedia}
-                    alt="Banner Produk"
-                    className="w-100 rounded border"
-                    style={{ height: 150, objectFit: "cover" }}
-                    onError={(e) => {
-                      e.currentTarget.onerror = null;
-                      e.currentTarget.src = DEFAULT_BANNER_MEDIA;
-                    }}
-                  />
-                )}
+                <BannerMediaPreview
+                  url={bannerMedia}
+                  isVideo={isBannerVideo}
+                  disabled={isBusy}
+                  onReset={() => {
+                    if (applyDefaultBannerState()) {
+                      emitFlash(
+                        "success",
+                        "Banner dikembalikan ke gambar bawaan karena media gagal dimuat."
+                      );
+                    }
+                  }}
+                />
               </div>
               <div className="col-md-8">
                 <label htmlFor="banner_media" className="form-label">
@@ -373,7 +442,7 @@ export default function AdminProductsIndexPage() {
                   type="file"
                   id="banner_media"
                   accept="image/*,video/mp4,video/webm,video/quicktime"
-                  disabled={isUploading || isSaving}
+                  disabled={isBusy}
                   className="form-control"
                   onChange={handleBannerMediaUpload}
                 />
@@ -470,7 +539,7 @@ export default function AdminProductsIndexPage() {
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={isUploading || isSaving}
+              disabled={isBusy}
             >
               <i className="bi bi-check-lg me-1" />{" "}
               {isSaving ? "Menyimpan..." : "Simpan Pengaturan Halaman Produk"}
@@ -480,4 +549,4 @@ export default function AdminProductsIndexPage() {
       </div>
     </div>
   );
-}s
+}
