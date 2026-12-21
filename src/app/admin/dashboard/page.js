@@ -20,6 +20,18 @@ const EMPTY_ANALYTICS = {
   mobile: 0,
 };
 
+function readAdminName() {
+  if (typeof window === "undefined") return "Administrator";
+  try {
+    const session = JSON.parse(
+      window.localStorage.getItem("ptvisaindo_admin_session") || "{}"
+    );
+    return session?.name || "Administrator";
+  } catch {
+    return "Administrator";
+  }
+}
+
 export default function AdminDashboardPage() {
   const [data, setData] = useState(DEFAULT_SITE_DATA);
   const [adminName, setAdminName] = useState("Administrator");
@@ -30,18 +42,10 @@ export default function AdminDashboardPage() {
     const syncAll = () => {
       setData(loadSiteData());
       setAnalytics({ ...EMPTY_ANALYTICS, ...(loadAnalytics() || {}) });
-      try {
-        const session = JSON.parse(
-          window.localStorage.getItem("ptvisaindo_admin_session") || "{}"
-        );
-        if (session?.name) setAdminName(session.name);
-      } catch {
-        // Abaikan jika sesi tidak valid
-      }
+      setAdminName(readAdminName());
     };
 
     const timer = window.setTimeout(syncAll, 0);
-
     window.addEventListener("ptvisaindo:data-updated", syncAll);
     window.addEventListener("storage", syncAll);
     return () => {
@@ -51,15 +55,18 @@ export default function AdminDashboardPage() {
     };
   }, []);
 
-  const servicesCount = (data.services || []).filter(
+  const services = Array.isArray(data?.services) ? data.services : [];
+  const messages = Array.isArray(data?.messages) ? data.messages : [];
+  const portfolios = Array.isArray(data?.portfolios) ? data.portfolios : [];
+  const branches = Array.isArray(data?.branches) ? data.branches : [];
+
+  const servicesCount = services.filter(
     (s) => s && s.is_active !== false
   ).length;
-  const messagesCount = (data.messages || []).length;
-  const unreadMessagesCount = (data.messages || []).filter(
-    (m) => m && !m.is_read
-  ).length;
-  const portfoliosCount = (data.portfolios || []).length;
-  const activeBranchesCount = (data.branches || []).filter(
+  const messagesCount = messages.length;
+  const unreadMessagesCount = messages.filter((m) => m && !m.is_read).length;
+  const portfoliosCount = portfolios.length;
+  const activeBranchesCount = branches.filter(
     (b) =>
       b &&
       b.is_active !== false &&
@@ -154,16 +161,11 @@ export default function AdminDashboardPage() {
     },
   ];
 
-  const totalDeviceVisits = Math.max(
-    1,
-    (analytics.desktop || 0) + (analytics.mobile || 0)
-  );
-  const desktopPct = Math.round(
-    ((analytics.desktop || 0) / totalDeviceVisits) * 100
-  );
-  const mobilePct = Math.round(
-    ((analytics.mobile || 0) / totalDeviceVisits) * 100
-  );
+  const desktopCount = Math.max(0, Number(analytics.desktop) || 0);
+  const mobileCount = Math.max(0, Number(analytics.mobile) || 0);
+  const totalDeviceVisits = Math.max(1, desktopCount + mobileCount);
+  const desktopPct = Math.round((desktopCount / totalDeviceVisits) * 100);
+  const mobilePct = 100 - desktopPct;
 
   const chartViews = Array.isArray(analytics.chartViews)
     ? analytics.chartViews
@@ -174,7 +176,10 @@ export default function AdminDashboardPage() {
   const chartVisitors = Array.isArray(analytics.chartVisitors)
     ? analytics.chartVisitors
     : [];
-  const maxChartVal = Math.max(1, ...chartViews);
+  const topPages = Array.isArray(analytics.topPages)
+    ? analytics.topPages
+    : [];
+  const maxChartVal = Math.max(1, ...chartViews, ...chartVisitors);
 
   return (
     <>
@@ -431,8 +436,8 @@ export default function AdminDashboardPage() {
                   style={{ height: 240, borderBottom: "1px solid #e9ecef" }}
                 >
                   {chartLabels.map((lbl, idx) => {
-                    const v = chartViews[idx] || 0;
-                    const u = chartVisitors[idx] || 0;
+                    const v = Number(chartViews[idx]) || 0;
+                    const u = Number(chartVisitors[idx]) || 0;
                     const vHeight = Math.max(
                       6,
                       Math.round((v / maxChartVal) * 165)
@@ -533,9 +538,9 @@ export default function AdminDashboardPage() {
                   Distribusi kunjungan halaman publik
                 </small>
 
-                {analytics.topPages.length > 0 ? (
+                {topPages.length > 0 ? (
                   <div className="list-group list-group-flush">
-                    {analytics.topPages.map((page, i) => (
+                    {topPages.map((page, i) => (
                       <div
                         key={page.path || i}
                         className="list-group-item px-0 py-2 d-flex align-items-center justify-content-between"
